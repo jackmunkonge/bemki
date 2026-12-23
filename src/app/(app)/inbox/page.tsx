@@ -1,0 +1,101 @@
+import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
+import { InboxClient, type InboxCard } from '@/components/inbox/InboxClient';
+import { PageHeader } from '@/components/PageHeader';
+import { db, schema } from '@/db';
+import { formatShortDate, isoDateOf } from '@/lib/dates';
+import { timeZone } from '@/lib/time-zone';
+import { getI18n } from '@/lib/i18n/server';
+import { storage } from '@/lib/storage';
+import { requireStudent, userCourses } from '@/lib/session';
+
+export const metadata = { title: 'Card inbox' };
+
+const STATUSES = ['suggested', 'approved', 'exported'] as const;
+type Status = (typeof STATUSES)[number];
+
+export default async function InboxPage({ searchParams }: { searchParams: Promise<{ status?: string; lesson?: string; course?: string }> }) {
+  const tz = await timeZone();
+  const user = await requireStudent();
+  const { t, locale } = await getI18n(user.locale);
+  const sp = await searchParams;
+  const status: Status = STATUSES.includes(sp.status as Status) ? (sp.status as Status) : 'suggested';
+  const courseIds = (await userCourses(user.id)).map((c) => c.id);
+
+  const counts = Object.fromEntries(
+    (
+      await db
+        .select({ status: schema.card.status, n: sql<number>`count(*)::int` })
+        .from(schema.card)
+        .where(inArray(schema.card.courseId, courseIds))
+        .groupBy(schema.card.status)
+    ).map((r) => [r.status, r.n]),
+  ) as Partial<Record<Status, number>>;
+
+  const rows = await db
+    .select({
+      card: schema.card,
+      courseCode: schema.course.code,
+      lessonDate: schema.lesson.date,
+      artifact: { id: schema.sourceArtifact.id, key: schema.sourceArtifact.storageKey, readAt: schema.sourceArtifact.readAt, lessonId: schema.sourceArtifact.lessonId },
+    })
+    .from(schema.card)
+    .innerJoin(schema.course, eq(schema.course.id, schema.card.courseId))
+    .leftJoin(schema.lesson, eq(schema.lesson.id, schema.card.lessonId))
+    .leftJoin(schema.sourceArtifact, eq(schema.sourceArtifact.id, schema.card.sourceArtifactId))
+    .where(and(inArray(schema.card.courseId, courseIds), eq(schema.card.status, status), sp.lesson ? eq(schema.card.lessonId, sp.lesson) : undefined))
+    .orderBy(desc(schema.lesson.date), asc(schema.card.createdAt), asc(schema.card.front))
+    .limit(status === 'exported' ? 300 : 1000);
+
+  // "Slide 2 of 9": each screenshot's place among its lesson's screenshots.
+  const lessonIds = [...new Set(rows.map((r) => r.artifact?.lessonId).filter(Boolean))] as string[];
+  const slides = lessonIds.length
+    ? await db
+        .select({ id: schema.sourceArtifact.id, lessonId: schema.sourceArtifact.lessonId })
+        .from(schema.sourceArtifact)
+        .where(inArray(schema.sourceArtifact.lessonId, lessonIds))
+        .orderBy(asc(schema.sourceArtifact.createdAt))
+    : [];
+  const slidePos = new Map<string, { n: number; total: number }>();
+  for (const id of lessonIds) {
+    const inLesson = slides.filter((s) => s.lessonId === id);
+    inLesson.forEach((s, i) => slidePos.set(s.id, { n: i + 1, total: inLesson.length }));
+  }
+  const urls = new Map<string, string>();
+  await Promise.all(
+    [...new Map(rows.filter((r) => r.artifact?.id).map((r) => [r.artifact!.id, r.artifact!.key])).entries()].map(async ([id, key]) => {
+      urls.set(id, await storage().presignGet(key));
+    }),
+  );
+
+  const cards: InboxCard[] = rows.map(({ card, courseCode, lessonDate, artifact }) => ({
+    id: card.id,
+    front: card.front,
+    back: card.back,
+    notes: card.notes,
+    noteType: card.noteType,
+    contentType: card.contentType,
+    deck: card.deck,
+    status: card.status,
+    courseCode,
+    lessonId: card.lessonId,
+    lessonDate,
+    lessonLabel: lessonDate ? formatShortDate(lessonDate, locale) : '',
+    source: artifact?.id
+      ? { url: urls.get(artifact.id)!, ...(slidePos.get(artifact.id) ?? { n: 1, total: 1 }), readOn: artifact.readAt ? formatShortDate(isoDateOf(artifact.readAt, tz), locale) : null }
+      : null,
+  }));
+  const decks = (await db.selectDistinct({ deck: schema.card.deck }).from(schema.card).orderBy(schema.card.deck)).map((d) => d.deck);
+
+  const suggested = counts.suggested ?? 0;
+  const oldest = status === 'suggested' ? cards.filter((c) => c.lessonDate).map((c) => c.lessonDate!).sort()[0] : undefined;
+
+  return (
+    <>
+      <PageHeader
+        title={t('inbox.title')}
+        subtitle={suggested ? (oldest ? t('inbox.oldestFrom', { count: suggested, date: formatShortDate(oldest, locale) }) : t('inbox.subtitle', { count: suggested })) : t('inbox.subtitleClear')}
+      />
+      <InboxClient key={`${status}:${sp.lesson ?? ''}`} cards={cards} status={status} counts={counts} decks={decks} initialCourse={sp.course ?? null} />
+    </>
+  );
+}
