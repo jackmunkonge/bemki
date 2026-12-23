@@ -1,0 +1,60 @@
+:root {
+  --bemki-ink: #2b2622;
+  --bemki-ink-muted: #6b625a;
+  --bemki-ink-subtle: #a1978e;
+  --bemki-line: #e7e0d6;
+  --bemki-paper: #faf7f2;
+  --bemki-surface: #fffdf9;
+  --bemki-sunken: #f1ece4;
+  --bemki-success: #5b7a56;
+  --bemki-error: #a8473c;
+  --bemki-accent: var(--mantine-color-bemki-5);
+  --bemki-accent-strong: var(--mantine-color-bemki-8);
+  --bemki-accent-soft: var(--mantine-color-bemki-1);
+  --bemki-raised: 0 1px 2px rgba(43, 38, 34, 0.06);
+  --bemki-float: 0 8px 24px rgba(43, 38, 34, 0.1);
+  --bemki-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+body {
+  font-feature-settings: 'tnum' 0;
+  -webkit-font-smoothing: antialiased;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Rows that leave a list (an approved card leaving the inbox) */
+@keyframes bemki-leave {
+  to {
+    opacity: 0;
+    transform: translateX(8px);
+  }
+}
+.bemki-leaving {
+  animation: bemki-leave 180ms var(--bemki-ease) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bemki-leaving {
+    animation: none;
+    opacity: 0;
+  }
+}
+
+:root {
+  --page-gap: 16px;
+}
+@media (min-width: 48em) {
+  :root {
+    --page-gap: 24px;
+  }
+}
+
+.row-hover {
+  transition: background-color 150ms var(--bemki-ease);
+}
+.row-hover:hover {
+  background: var(--bemki-paper);
+}
