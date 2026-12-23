@@ -214,7 +214,7 @@ There are two environments, dev and prod, and no preview deployments.
 | **Files** | The `dev` branch's buckets (copy-on-write from prod) | The `main` branch's buckets |
 | **Secrets** | `.env.local` (git-ignored) | Vercel's Production environment variables |
 
-- **No previews.** Vercel's Ignored Build Step setting skips any build that isn't production (`[ "$VERCEL_ENV" != "production" ]`, which exits 0 and so skips the build). Pushing a non-`main` branch therefore deploys nothing.
+- **No previews.** `vercel.json`'s `ignoreCommand` skips any build not on `main` (`[ "$VERCEL_GIT_COMMIT_REF" != "main" ]`, which exits 0 and so skips the build). Pushing a non-`main` branch therefore deploys nothing.
 - **Migrations** run on `dev` first, then on `main` as part of the release. This is the "Database migration" workflow below.
 - **Refreshing dev.** Reset `dev` from its parent when it drifts. This also resets its files. Dev holds real lesson data, so it stays private like prod.
 
