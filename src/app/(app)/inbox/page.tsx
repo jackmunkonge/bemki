@@ -2,6 +2,7 @@ import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import { InboxClient, type InboxCard } from '@/components/inbox/InboxClient';
 import { PageHeader } from '@/components/PageHeader';
 import { db, schema } from '@/db';
+import { duplicateGroups } from '@/lib/anki/dedupe';
 import { formatShortDate, isoDateOf } from '@/lib/dates';
 import { timeZone } from '@/lib/time-zone';
 import { getI18n } from '@/lib/i18n/server';
@@ -67,6 +68,14 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
     }),
   );
 
+  // Duplicates are found across every status: a new card can repeat one already in Anki.
+  const everyCard = courseIds.length
+    ? await db.select({ id: schema.card.id, courseId: schema.card.courseId, front: schema.card.front, status: schema.card.status }).from(schema.card).where(inArray(schema.card.courseId, courseIds))
+    : [];
+  const byId = new Map(everyCard.map((c) => [c.id, c]));
+  const dupes = new Map<string, string[]>();
+  for (const g of duplicateGroups(everyCard)) for (const id of g) dupes.set(id, g.filter((x) => x !== id));
+
   const cards: InboxCard[] = rows.map(({ card, courseCode, lessonDate, artifact }) => ({
     id: card.id,
     front: card.front,
@@ -80,11 +89,15 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
     lessonId: card.lessonId,
     lessonDate,
     lessonLabel: lessonDate ? formatShortDate(lessonDate, locale) : '',
+    tags: card.tags,
+    exportedOn: card.exportedAt ? formatShortDate(isoDateOf(card.exportedAt, tz), locale) : null,
+    duplicates: (dupes.get(card.id) ?? []).map((id) => ({ id, front: byId.get(id)!.front, status: byId.get(id)!.status })),
     source: artifact?.id
       ? { url: urls.get(artifact.id)!, ...(slidePos.get(artifact.id) ?? { n: 1, total: 1 }), readOn: artifact.readAt ? formatShortDate(isoDateOf(artifact.readAt, tz), locale) : null }
       : null,
   }));
   const decks = (await db.selectDistinct({ deck: schema.card.deck }).from(schema.card).orderBy(schema.card.deck)).map((d) => d.deck);
+  const tags = [...new Set(rows.flatMap((r) => r.card.tags))].sort();
 
   const suggested = counts.suggested ?? 0;
   const oldest = status === 'suggested' ? cards.filter((c) => c.lessonDate).map((c) => c.lessonDate!).sort()[0] : undefined;
@@ -95,7 +108,7 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
         title={t('inbox.title')}
         subtitle={suggested ? (oldest ? t('inbox.oldestFrom', { count: suggested, date: formatShortDate(oldest, locale) }) : t('inbox.subtitle', { count: suggested })) : t('inbox.subtitleClear')}
       />
-      <InboxClient key={`${status}:${sp.lesson ?? ''}`} cards={cards} status={status} counts={counts} decks={decks} initialCourse={sp.course ?? null} />
+      <InboxClient key={`${status}:${sp.lesson ?? ''}`} cards={cards} status={status} counts={counts} decks={decks} tags={tags} initialCourse={sp.course ?? null} />
     </>
   );
 }

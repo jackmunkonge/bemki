@@ -1,0 +1,9 @@
+[
+  { "guid": "bk-sample-01", "noteType": "basic", "deck": "PT-BR::Vocab", "front": "a geladeira", "back": "the fridge", "notes": "", "contentType": "vocab", "courseCode": "pt-br", "tags": [] },
+  { "guid": "bk-sample-02", "noteType": "basic-reversed", "deck": "PT-BR::Vocab", "front": "a panela", "back": "the pan", "notes": "Feminine", "contentType": "vocab", "courseCode": "pt-br", "tags": ["cozinha"] },
+  { "guid": "bk-sample-03", "noteType": "basic-typein", "deck": "PT-BR::Corrections", "front": "Ela é morando em São Paulo", "back": "Ela está morando em São Paulo", "notes": "estar + gerúndio", "contentType": "correction", "courseCode": "pt-br", "tags": ["small talk"] },
+  { "guid": "bk-sample-04", "noteType": "cloze", "deck": "PT-BR::Cloze", "front": "Eu {{c1::morava}} em {{c2::Lisboa}}", "back": "I used to live in Lisbon", "notes": "", "contentType": "cloze", "courseCode": "pt-br", "tags": [] },
+  { "guid": "bk-sample-05", "noteType": "basic", "deck": "PT-BR::Phrases", "front": "Ele disse \"tudo bem\" & saiu <rápido>", "back": "He said \"all good\" & left\nquickly", "notes": "Quotes, ampersand, angle brackets and a line break", "contentType": "phrase", "courseCode": "pt-br", "tags": ["greetings", "greetings"] },
+  { "guid": "bk-sample-06", "noteType": "basic-reversed", "deck": "Bemba::Vocab", "front": "amenshi", "back": "water", "notes": "class 6", "contentType": "vocab", "courseCode": "bemba", "tags": [] },
+  { "guid": "bk-sample-07", "noteType": "basic", "deck": "Bemba::Grammar", "front": "ukulya", "back": "to eat", "notes": "", "contentType": "grammar", "courseCode": "bemba", "tags": ["verbs"] }
+]

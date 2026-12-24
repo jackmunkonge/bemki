@@ -19,5 +19,7 @@ With the `NEON_STORAGE_*` variables empty, files are stored in `.data/storage`.
 ## Checks
 
 ```sh
-npm run lint && npm test && npm run check:locales && npm run build
+npm run lint && npm test && npm run check:locales && npm run check:links && npm run check:impact && npm run build
 ```
+
+CI runs the same checks on every pull request (`.github/workflows/ci.yml`). Node 24.21 or later is needed for the `.apkg` export (`node:sqlite`).

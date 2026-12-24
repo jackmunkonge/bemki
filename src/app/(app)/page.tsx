@@ -3,6 +3,7 @@ import { Anchor, Box, Button, Group, Paper, SimpleGrid, Stack, Text } from '@man
 import { ArrowRight, BookOpen, ClipboardList, Clock, Download, Images } from 'lucide-react';
 import { BatchActions } from '@/components/capture/BatchActions';
 import { CardHead } from '@/components/CardHead';
+import { NextClassCard } from '@/components/calendar/NextClassCard';
 import { CourseFlag } from '@/components/CourseFlag';
 import { HomeworkRow } from '@/components/HomeworkRow';
 import { IndexCardStack } from '@/components/IndexCard';
@@ -204,6 +205,7 @@ async function StudentDashboard({ user, t, locale }: { user: User; t: T; locale:
           {queueCard}
           {backlogCard}
         </SimpleGrid>
+        <NextClassCard user={user} t={t} locale={locale} tz={tz} />
         {lessonsCard}
       </Stack>
       <style>{`
@@ -235,6 +237,9 @@ async function TeacherDashboard({ user, t, locale }: { user: User; t: T; locale:
           ) : undefined
         }
       />
+      <Box mb={24}>
+        <NextClassCard user={user} t={t} locale={locale} tz={tz} />
+      </Box>
       <Box className="teacher-grid" style={{ display: 'grid', gap: 24 }}>
         <Paper p={cardPadding}>
           <Stack gap={20}>

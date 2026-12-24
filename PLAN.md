@@ -301,14 +301,21 @@ I add other workflows only after the same work has come up a few times. Feedback
 - ~~**Anki:** check that desktop Anki is 2.1.55 or later, so CSV re-imports update notes by GUID instead of duplicating them.~~
 
 **Phase 1**
-- PT-BR class scheduling with the `.ics` feed and "Add to calendar", plus next class on the dashboard
-- `.apkg` export
-- Tags, deck mapping, dedupe, export status
-- AnkiConnect
-- Homework reminders in the notifications inbox
-- Bug report and feature request forms, with the admin feedback inbox
-- ICM map of Phase 0 data types and flows, `impact.md`, and CI checks
-- Workflows for Anki export changes and migrations
+- ~~PT-BR class scheduling with the `.ics` feed and "Add to calendar", plus next class on the dashboard~~
+- ~~`.apkg` export~~
+- ~~Tags, deck mapping, dedupe, export status~~
+- ~~AnkiConnect~~
+- ~~Homework reminders in the notifications inbox~~
+- ~~Bug report and feature request forms, with the admin feedback inbox~~
+- ~~ICM map of Phase 0 data types and flows, `impact.md`, and CI checks~~
+- ~~Workflows for Anki export changes and migrations~~
+
+**Phase 1 — manual steps**
+- **Migrate:** follow `workflows/database-migration/` for `drizzle/0001_phase1.sql`: run it on a throwaway Neon branch from `dev`, then on `dev`. Production migrates itself when the branch is merged into `main`. The run log is `workflows/database-migration/runs/0001-phase1.md`.
+- **Class times:** Camila (or I, while the course has no teacher) opens Calendar and sets the Portuguese class days and times.
+- **Calendar feed:** on each phone or computer, copy the feed link from Calendar and subscribe to it (Google: Other calendars, then From URL; Apple: File, then New Calendar Subscription).
+- **AnkiConnect:** in desktop Anki, Tools, then Add-ons, then Get Add-ons, code `2055492159`. Restart Anki, then send from Export and choose Yes when Anki asks to trust Bemki.
+- **CI:** the first PR runs `.github/workflows/ci.yml`. In GitHub, make the `checks` job required on `main`.
 
 **Phase 2**
 - Browser extension to capture Preply slides as screenshots

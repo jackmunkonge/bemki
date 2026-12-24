@@ -1,7 +1,7 @@
 'use client';
 import { AppShell, Avatar, Badge, Box, Burger, Group, Menu, NavLink, Stack, UnstyledButton } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
-import { BookOpen, ClipboardList, Download, House, Images, Inbox, LogOut, Settings } from 'lucide-react';
+import { BookOpen, CalendarDays, ClipboardList, Download, House, Images, Inbox, LogOut, MessageSquare, Settings } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import type { ReactNode } from 'react';
@@ -9,6 +9,7 @@ import { authClient } from '@/lib/auth-client';
 import { useI18n } from '@/lib/i18n/client';
 import type { MessageKey } from '@/lib/i18n/core';
 import type { NavCounts } from '@/lib/services/counts';
+import { FeedbackModalProvider, useOpenFeedback } from './feedback/FeedbackModal';
 import { Logo } from './Logo';
 import { NotificationBell, type NotificationItem } from './NotificationList';
 
@@ -20,6 +21,7 @@ const STUDENT_NAV: Item[] = [
   { href: '/capture', label: 'nav.capture', icon: Images, count: 'capture' },
   { href: '/inbox', label: 'nav.inbox', icon: Inbox, count: 'inbox' },
   { href: '/homework', label: 'nav.homework', icon: ClipboardList, count: 'homework' },
+  { href: '/calendar', label: 'nav.calendar', icon: CalendarDays },
   { href: '/export', label: 'nav.export', icon: Download },
 ];
 
@@ -27,6 +29,7 @@ const TEACHER_NAV: Item[] = [
   { href: '/', label: 'nav.dashboard', icon: House },
   { href: '/lessons', label: 'nav.lessons', icon: BookOpen },
   { href: '/homework', label: 'nav.homework', icon: ClipboardList, count: 'homework' },
+  { href: '/calendar', label: 'nav.calendar', icon: CalendarDays },
 ];
 
 function initials(name: string) {
@@ -38,7 +41,15 @@ function initials(name: string) {
     .join('');
 }
 
-export function AppFrame({
+export function AppFrame(props: Parameters<typeof Frame>[0]) {
+  return (
+    <FeedbackModalProvider>
+      <Frame {...props} />
+    </FeedbackModalProvider>
+  );
+}
+
+function Frame({
   user,
   counts,
   notifications,
@@ -53,6 +64,7 @@ export function AppFrame({
   const pathname = usePathname();
   const router = useRouter();
   const [opened, { toggle, close }] = useDisclosure();
+  const openFeedback = useOpenFeedback();
   const items = user.role === 'teacher' ? TEACHER_NAV : STUDENT_NAV;
   const isActive = (href: string) => (href === '/' ? pathname === '/' : pathname === href || pathname.startsWith(`${href}/`));
 
@@ -123,7 +135,23 @@ export function AppFrame({
           <Stack gap={4}>{items.map(navLink)}</Stack>
         </AppShell.Section>
         <AppShell.Section pt={12} style={{ borderTop: '1px solid var(--bemki-line)' }}>
-          <Stack gap={4}>{navLink({ href: '/settings', label: 'nav.settings', icon: Settings })}</Stack>
+          <Stack gap={4}>
+            {/* Admins read feedback in the inbox; everyone else sends it from here. */}
+            {user.isAdmin ? (
+              navLink({ href: '/feedback', label: 'nav.feedback', icon: MessageSquare, count: 'feedback' })
+            ) : (
+              <NavLink
+                component="button"
+                label={t('nav.feedback')}
+                leftSection={<MessageSquare size={20} strokeWidth={1.5} />}
+                onClick={() => {
+                  close();
+                  openFeedback();
+                }}
+              />
+            )}
+            {navLink({ href: '/settings', label: 'nav.settings', icon: Settings })}
+          </Stack>
         </AppShell.Section>
       </AppShell.Navbar>
 

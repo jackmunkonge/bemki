@@ -2,8 +2,9 @@ import 'server-only';
 import { eq } from 'drizzle-orm';
 import { db, schema } from '@/db';
 import type { ContentEntry } from '@/db/schema';
-import { cardFieldsFromEntry, DEFAULT_NOTE_TYPE, defaultDeck } from '@/lib/anki/cards';
+import { cardFieldsFromEntry, DEFAULT_NOTE_TYPE } from '@/lib/anki/cards';
 import { newGuid } from '@/lib/ids';
+import { deckResolver } from './decks';
 
 /**
  * Keeps a lesson entry's suggested card in step with the entry:
@@ -31,12 +32,13 @@ export async function syncCardForEntry(entry: ContentEntry) {
     .from(schema.lesson)
     .innerJoin(schema.course, eq(schema.course.id, schema.lesson.courseId))
     .where(eq(schema.lesson.id, entry.lessonId));
+  const deckFor = await deckResolver([lesson.courseId]);
   await db.insert(schema.card).values({
     guid: newGuid(),
     courseId: lesson.courseId,
     lessonId: entry.lessonId,
     noteType: DEFAULT_NOTE_TYPE[entry.type],
-    deck: defaultDeck(lesson.deckPrefix, entry.type),
+    deck: deckFor(lesson.courseId, lesson.deckPrefix, entry.type),
     contentType: entry.type,
     contentEntryId: entry.id,
     ...fields,

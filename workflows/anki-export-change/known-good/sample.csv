@@ -1,0 +1,13 @@
+#separator:Comma
+#html:true
+#guid column:1
+#notetype column:2
+#deck column:3
+#tags column:6
+"bk-sample-01","Basic","PT-BR::Vocab","a geladeira","the fridge","bemki pt-br vocab"
+"bk-sample-02","Basic (and reversed card)","PT-BR::Vocab","a panela","the pan<br><br><small>Feminine</small>","bemki pt-br vocab cozinha"
+"bk-sample-03","Basic (type in the answer)","PT-BR::Corrections","Ela é morando em São Paulo<br><br><small>estar + gerúndio</small>","Ela está morando em São Paulo","bemki pt-br correction small_talk"
+"bk-sample-04","Cloze","PT-BR::Cloze","Eu {{c1::morava}} em {{c2::Lisboa}}","I used to live in Lisbon","bemki pt-br cloze"
+"bk-sample-05","Basic","PT-BR::Phrases","Ele disse ""tudo bem"" &amp; saiu &lt;rápido&gt;","He said ""all good"" &amp; left<br>quickly<br><br><small>Quotes, ampersand, angle brackets and a line break</small>","bemki pt-br phrase greetings"
+"bk-sample-06","Basic (and reversed card)","Bemba::Vocab","amenshi","water<br><br><small>class 6</small>","bemki bemba vocab"
+"bk-sample-07","Basic","Bemba::Grammar","ukulya","to eat","bemki bemba grammar verbs"

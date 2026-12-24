@@ -3,6 +3,7 @@ import {
   ActionIcon,
   Anchor,
   Autocomplete,
+  Badge,
   Box,
   Button,
   Checkbox,
@@ -10,9 +11,12 @@ import {
   Menu,
   Modal,
   Paper,
+  Popover,
   SegmentedControl,
   Select,
   Stack,
+  Switch,
+  TagsInput,
   Text,
   Textarea,
   TextInput,
@@ -20,10 +24,10 @@ import {
 } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
 import { notifications } from '@mantine/notifications';
-import { ArrowLeft, ArrowRight, Check, ChevronDown, Image as ImageIcon, Search, Trash2 } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, ChevronDown, Copy, FolderInput, Image as ImageIcon, Merge, Search, Tag, Trash2 } from 'lucide-react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useState, useTransition } from 'react';
-import { approveCards, deleteCards, setCardsNoteType, updateCard } from '@/app/actions/cards';
+import { addTagsToCards, approveCards, deleteCards, mergeCards, setCardsDeck, setCardsNoteType, updateCard } from '@/app/actions/cards';
 import { CourseFlag } from '@/components/CourseFlag';
 import { EmptyState } from '@/components/EmptyState';
 import type { ContentType, CourseCode, NoteType } from '@/db/schema';
@@ -45,6 +49,11 @@ export type InboxCard = {
   lessonDate: string | null;
   lessonLabel: string;
   source: { url: string; n: number; total: number; readOn: string | null } | null;
+  tags: string[];
+  /** When the card went to Anki, for "In Anki since …". */
+  exportedOn: string | null;
+  /** Other cards in the course with the same front, in any status. */
+  duplicates: { id: string; front: string; status: 'suggested' | 'approved' | 'exported' }[];
 };
 
 const COLLAPSED = 5;
@@ -54,12 +63,14 @@ export function InboxClient({
   status,
   counts,
   decks,
+  tags,
   initialCourse,
 }: {
   cards: InboxCard[];
   status: 'suggested' | 'approved' | 'exported';
   counts: Partial<Record<string, number>>;
   decks: string[];
+  tags: string[];
   initialCourse: string | null;
 }) {
   const { t } = useI18n();
@@ -71,6 +82,8 @@ export function InboxClient({
   const [q, setQ] = useState('');
   const [course, setCourse] = useState<string | null>(initialCourse);
   const [noteType, setNoteType] = useState<string | null>(null);
+  const [tag, setTag] = useState<string | null>(null);
+  const [dupesOnly, setDupesOnly] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [leaving, setLeaving] = useState<Set<string>>(new Set());
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
@@ -85,9 +98,12 @@ export function InboxClient({
       (c) =>
         (!course || c.courseCode === course) &&
         (!noteType || c.noteType === noteType) &&
-        (!needle || `${c.front} ${c.back} ${c.notes} ${c.deck}`.toLowerCase().includes(needle)),
+        (!tag || c.tags.includes(tag)) &&
+        (!dupesOnly || c.duplicates.length > 0) &&
+        (!needle || `${c.front} ${c.back} ${c.notes} ${c.deck} ${c.tags.join(' ')}`.toLowerCase().includes(needle)),
     );
-  }, [cards, q, course, noteType]);
+  }, [cards, q, course, noteType, tag, dupesOnly]);
+  const dupeCount = cards.filter((c) => c.duplicates.length > 0).length;
 
   const groups = useMemo(() => {
     const m = new Map<string, InboxCard[]>();
@@ -150,6 +166,32 @@ export function InboxClient({
       router.refresh();
     });
 
+  const bulkTag = (value: string) =>
+    start(async () => {
+      const ids = [...selected];
+      const r = await addTagsToCards(ids, [value]);
+      setCards((cs) => cs.map((c) => (ids.includes(c.id) && !c.tags.includes(value) ? { ...c, tags: [...c.tags, value] } : c)));
+      notifications.show({ message: t('inbox.tagged', { count: r.changed }) });
+      router.refresh();
+    });
+
+  const bulkDeck = (deck: string) =>
+    start(async () => {
+      const ids = [...selected];
+      const r = await setCardsDeck(ids, deck);
+      setCards((cs) => cs.map((c) => (ids.includes(c.id) ? { ...c, deck } : c)));
+      notifications.show({ message: t('inbox.movedToDeck', { count: r.changed }) });
+      router.refresh();
+    });
+
+  const merge = (ids: string[]) =>
+    start(async () => {
+      const r = await mergeCards(ids);
+      notifications.show({ message: t('inbox.merged', { count: r.merged }) });
+      setActiveId(r.keptId ?? null);
+      router.refresh();
+    });
+
   const allSelected = visible.length > 0 && visible.every((c) => selected.has(c.id));
 
   const editor = active ? (
@@ -164,6 +206,7 @@ export function InboxClient({
       onSaved={(c) => setCards((cs) => cs.map((x) => (x.id === c.id ? c : x)))}
       onApprove={status === 'suggested' ? () => approve([active.id], true) : undefined}
       onRemove={status !== 'exported' ? () => remove([active.id]) : undefined}
+      onMerge={active.duplicates.length ? () => merge([active.id, ...active.duplicates.map((d) => d.id)]) : undefined}
       busy={pending}
     />
   ) : null;
@@ -203,6 +246,9 @@ export function InboxClient({
             clearable
             w={170}
           />
+          {tags.length > 0 && (
+            <Select placeholder={t('inbox.allTags')} data={tags} value={tag} onChange={setTag} clearable searchable w={150} leftSection={<Tag size={14} strokeWidth={1.5} />} />
+          )}
           <Select
             placeholder={t('inbox.allNoteTypes')}
             data={NOTE_TYPES.map((n) => ({ value: n, label: t(`noteType.${n}`) }))}
@@ -211,6 +257,15 @@ export function InboxClient({
             clearable
             w={210}
           />
+          {dupeCount > 0 && (
+            <Switch
+              color="bemki"
+              checked={dupesOnly}
+              onChange={(e) => setDupesOnly(e.currentTarget.checked)}
+              label={`${t('inbox.showDuplicates')} · ${dupeCount}`}
+              styles={{ root: { alignSelf: 'center' } }}
+            />
+          )}
         </Group>
       </Group>
 
@@ -256,6 +311,8 @@ export function InboxClient({
                         ))}
                       </Menu.Dropdown>
                     </Menu>
+                    <BulkInput icon={<Tag size={14} strokeWidth={1.5} />} label={t('inbox.addTag')} title={t('inbox.addTagTitle')} data={tags} onSubmit={bulkTag} />
+                    <BulkInput icon={<FolderInput size={14} strokeWidth={1.5} />} label={t('inbox.moveToDeck')} title={t('inbox.moveToDeckTitle')} data={decks} onSubmit={bulkDeck} />
                     {status !== 'exported' && (
                       <Button variant="subtle" color="gray" c="var(--bemki-ink)" size="compact-sm" leftSection={<Trash2 size={14} strokeWidth={1.5} />} onClick={() => remove([...selected])}>
                         {t('inbox.remove')}
@@ -319,6 +376,11 @@ export function InboxClient({
                           {c.back}
                         </Text>
                       </Box>
+                      {c.duplicates.length > 0 && (
+                        <Badge variant="outline" mt={2} leftSection={<Copy size={10} strokeWidth={1.5} />} style={{ flexShrink: 0 }}>
+                          {t('inbox.duplicateBadge')}
+                        </Badge>
+                      )}
                       <Text fz="xs" c="dimmed" mt={2} visibleFrom="sm" style={{ whiteSpace: 'nowrap' }}>
                         {t(`noteType.${c.noteType}`)}
                       </Text>
@@ -363,6 +425,7 @@ function CardEditor({
   onSaved,
   onApprove,
   onRemove,
+  onMerge,
   busy,
 }: {
   card: InboxCard;
@@ -374,14 +437,16 @@ function CardEditor({
   onSaved: (c: InboxCard) => void;
   onApprove?: () => void;
   onRemove?: () => void;
+  onMerge?: () => void;
   busy: boolean;
 }) {
   const { t } = useI18n();
   const router = useRouter();
-  const [v, setV] = useState({ front: card.front, back: card.back, notes: card.notes, noteType: card.noteType, deck: card.deck });
+  const [v, setV] = useState({ front: card.front, back: card.back, notes: card.notes, noteType: card.noteType, deck: card.deck, tags: card.tags });
   const [saving, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
-  const dirty = v.front !== card.front || v.back !== card.back || v.notes !== card.notes || v.noteType !== card.noteType || v.deck !== card.deck;
+  const dirty =
+    v.front !== card.front || v.back !== card.back || v.notes !== card.notes || v.noteType !== card.noteType || v.deck !== card.deck || v.tags.join('\u0000') !== card.tags.join('\u0000');
   const cloze = v.noteType === 'cloze';
   const lang = t(`courses.${card.courseCode}`);
   const translated = ['vocab', 'phrase', 'idiom'].includes(card.contentType);
@@ -456,8 +521,31 @@ function CardEditor({
 
         {card.status === 'exported' && (
           <Text fz="xs" c="dimmed">
-            {t('inbox.exportedNote')}
+            {[card.exportedOn ? t('inbox.inAnkiSince', { date: card.exportedOn }) : null, t('inbox.exportedNote')].filter(Boolean).join('. ')}
           </Text>
+        )}
+
+        {onMerge && (
+          <Paper p={12} bg="var(--bemki-sunken)" withBorder={false}>
+            <Group justify="space-between" wrap="nowrap" align="flex-start" gap={12}>
+              <Box style={{ minWidth: 0 }}>
+                <Text fz="sm" fw={600}>
+                  {t('inbox.duplicateOf', { count: card.duplicates.length })}
+                </Text>
+                {card.duplicates.map((d) => (
+                  <Text key={d.id} fz="xs" c="dimmed" truncate>
+                    {d.front} · {t(`status.${d.status}`)}
+                  </Text>
+                ))}
+                <Text fz="xs" c="dimmed" mt={4}>
+                  {t('inbox.mergeHint')}
+                </Text>
+              </Box>
+              <Button variant="light" size="compact-sm" leftSection={<Merge size={14} strokeWidth={1.5} />} onClick={onMerge} loading={busy} style={{ flexShrink: 0 }}>
+                {t('inbox.merge')}
+              </Button>
+            </Group>
+          </Paper>
         )}
 
         {cloze ? (
@@ -482,6 +570,13 @@ function CardEditor({
           />
           <Autocomplete label={t('inbox.deck')} data={decks} value={v.deck} onChange={(x) => setV({ ...v, deck: x })} />
         </Group>
+        <TagsInput
+          label={t('inbox.tags')}
+          placeholder={t('inbox.tagsPlaceholder')}
+          value={v.tags}
+          onChange={(tags) => setV({ ...v, tags: [...new Set(tags.map((x) => x.trim().replace(/\s+/g, '_')).filter(Boolean))] })}
+          clearable
+        />
         {error && (
           <Text fz="sm" c="var(--bemki-error)">
             {error}
@@ -510,5 +605,40 @@ function CardEditor({
         </Group>
       </Stack>
     </Paper>
+  );
+}
+
+/** A small popover with one field, for bulk "Add tag" and "Move to deck". */
+function BulkInput({ icon, label, title, data, onSubmit }: { icon: React.ReactNode; label: string; title: string; data: string[]; onSubmit: (v: string) => void }) {
+  const { t } = useI18n();
+  const [opened, setOpened] = useState(false);
+  const [value, setValue] = useState('');
+  const submit = () => {
+    if (!value.trim()) return;
+    onSubmit(value.trim());
+    setValue('');
+    setOpened(false);
+  };
+  return (
+    <Popover opened={opened} onChange={setOpened} position="bottom-start" shadow="md" trapFocus>
+      <Popover.Target>
+        <Button variant="subtle" color="gray" c="var(--bemki-ink)" size="compact-sm" leftSection={icon} onClick={() => setOpened((o) => !o)}>
+          {label}
+        </Button>
+      </Popover.Target>
+      <Popover.Dropdown>
+        <Stack gap={8} w={240}>
+          <Text fz="sm" fw={600}>
+            {title}
+          </Text>
+          <Autocomplete data={data} value={value} onChange={setValue} onKeyDown={(e) => e.key === 'Enter' && submit()} comboboxProps={{ withinPortal: false }} />
+          <Group justify="flex-end">
+            <Button size="compact-sm" variant="light" onClick={submit} disabled={!value.trim()}>
+              {t('common.save')}
+            </Button>
+          </Group>
+        </Stack>
+      </Popover.Dropdown>
+    </Popover>
   );
 }

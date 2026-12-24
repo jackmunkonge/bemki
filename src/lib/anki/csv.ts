@@ -3,7 +3,15 @@ import { ANKI_NOTE_TYPE_NAME, COURSE_TAG } from './cards';
 
 export type ExportCard = Pick<Card, 'guid' | 'noteType' | 'deck' | 'front' | 'back' | 'notes' | 'contentType'> & {
   courseCode: CourseCode;
+  /** The card's own tags, added after the automatic ones. */
+  tags?: string[];
 };
+
+/** Anki tags: bemki, the course and the content type, then the card's own (no spaces, no repeats). */
+export function ankiTags(c: Pick<ExportCard, 'courseCode' | 'contentType' | 'tags'>): string[] {
+  const own = (c.tags ?? []).map((t) => t.trim().replace(/\s+/g, '_')).filter(Boolean);
+  return [...new Set(['bemki', COURSE_TAG[c.courseCode], c.contentType, ...own])];
+}
 
 /**
  * Anki CSV with file headers, so one file can hold mixed note types and decks.
@@ -53,7 +61,7 @@ export function cardToFields(c: ExportCard): [string, string] {
 export function buildAnkiCsv(cards: ExportCard[]): string {
   const rows = cards.map((c) => {
     const [f1, f2] = cardToFields(c);
-    const tags = ['bemki', COURSE_TAG[c.courseCode], c.contentType].join(' ');
+    const tags = ankiTags(c).join(' ');
     return [c.guid, ANKI_NOTE_TYPE_NAME[c.noteType], c.deck, f1, f2, tags].map(csvCell).join(',');
   });
   return [...CSV_HEADERS, ...rows].join('\n') + '\n';
