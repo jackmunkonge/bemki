@@ -288,17 +288,17 @@ I add other workflows only after the same work has come up a few times. Feedback
 - ~~ICM groundwork: `AGENTS.md`, `_shared/rules.md`, decision notes for auth without email, batch screenshot reading and the single Next.js stack~~
 
 **Phase 0 — manual steps** (the code is built; these need a person with the accounts)
-- **Neon project:** create a project on the Free plan. Its default branch is `main` (prod). Create a branch `dev` from `main`. Copy each branch's pooled connection string.
-- **Neon Object Storage:** turn it on for the project and create a private bucket on `main` (the `dev` branch gets a copy-on-write copy). Create an access key and note the endpoint, region and bucket name.
-- **Bucket CORS:** allow the browser to upload and download directly: `npm run storage:cors -- https://bemki.vercel.app http://localhost:3000` with the bucket's credentials in `.env.local`. If Neon's bucket API refuses it, set the same rules (GET, PUT, HEAD from those origins) in the Neon console.
-- **`.env.local` for dev:** copy `.env.example` and fill in the `dev` branch's `DATABASE_URL`, a new `BETTER_AUTH_SECRET` (`openssl rand -base64 32`), a `SETUP_TOKEN` (`openssl rand -hex 16`) and the `NEON_STORAGE_*` values (or leave `NEON_STORAGE_*` empty to store files on local disk).
-- **Migrate dev:** `npm run db:migrate`. To check the screens against Figma, also `npm run db:seed -- --yes`. Seeding wipes the database, so only do it before real lessons go in.
-- **Vercel project:** import the GitHub repo on the Hobby plan and name it `bemki`, so it lives at `bemki.vercel.app` (`bemki-two` if that's taken). Set the production branch to `main`. `vercel.json` already skips every non-production build and runs migrations before each production build.
-- **Vercel environment variables (Production only):** the `main` branch's `DATABASE_URL`, a different `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL` set to the real URL (e.g. `https://bemki.vercel.app`), `SETUP_TOKEN` and the `NEON_STORAGE_*` values.
-- **First deploy:** merge `phase-0-mvp` into `main`. Then open the site, go through `/setup` with the `SETUP_TOKEN`, and finish onboarding as the student-admin.
-- **Invite the teacher:** in Settings, under Courses and invites, copy the Portuguese invite link and send it to Camila by hand.
-- **Phone:** open the site on the phone and add it to the home screen to install it as an app.
-- **Anki:** check that desktop Anki is 2.1.55 or later, so CSV re-imports update notes by GUID instead of duplicating them.
+- ~~**Neon project:** create a project on the Free plan. Its default branch is `main` (prod). Create a branch `dev` from `main`. Copy each branch's pooled connection string.~~
+- ~~**Neon Object Storage:** turn it on for the project and create a private bucket on `main` (the `dev` branch gets a copy-on-write copy). Create an access key and note the endpoint, region and bucket name.~~
+- ~~**Bucket CORS:** allow the browser to upload and download directly: `npm run storage:cors -- https://bemki.vercel.app http://localhost:3000` with the bucket's credentials in `.env.local`. If Neon's bucket API refuses it, set the same rules (GET, PUT, HEAD from those origins) in the Neon console.~~
+- ~~**`.env.local` for dev:** copy `.env.example` and fill in the `dev` branch's `DATABASE_URL`, a new `BETTER_AUTH_SECRET` (`openssl rand -base64 32`), a `SETUP_TOKEN` (`openssl rand -hex 16`) and the `NEON_STORAGE_*` values (or leave `NEON_STORAGE_*` empty to store files on local disk).~~
+- ~~**Migrate dev:** `npm run db:migrate`. To check the screens against Figma, also `npm run db:seed -- --yes`. Seeding wipes the database, so only do it before real lessons go in.~~
+- ~~**Vercel project:** import the GitHub repo on the Hobby plan and name it `bemki`, so it lives at `bemki.vercel.app` (`bemki-two` if that's taken). Set the production branch to `main`. `vercel.json` already skips every build not on `main` and runs migrations before each production build.~~
+- ~~**Vercel environment variables (Production only):** the `main` branch's `DATABASE_URL`, a different `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL` set to the real URL (e.g. `https://bemki.vercel.app`), `SETUP_TOKEN` and the `NEON_STORAGE_*` values.~~
+- ~~**First deploy:** merge `phase-0-mvp` into `main`. Then open the site, go through `/setup` with the `SETUP_TOKEN`, and finish onboarding as the student-admin.~~
+- ~~**Invite the teacher:** in Settings, under Courses and invites, copy the Portuguese invite link and send it to Camila by hand.~~
+- ~~**Phone:** open the site on the phone and add it to the home screen to install it as an app.~~
+- ~~**Anki:** check that desktop Anki is 2.1.55 or later, so CSV re-imports update notes by GUID instead of duplicating them.~~
 
 **Phase 1**
 - PT-BR class scheduling with the `.ics` feed and "Add to calendar", plus next class on the dashboard
