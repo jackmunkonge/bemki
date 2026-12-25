@@ -21,4 +21,4 @@ The Portuguese class is weekly at a fixed local time, booked on Preply. The stud
 - A daylight-saving change keeps the local class time, because each instant is worked out from wall-clock time per date.
 - No cron job, and nothing in the feed depends on one: whoever opens Bemki tops up the classes.
 - Google Calendar may take hours to show a change to a subscribed feed. A move also notifies the other members, and "Add to calendar" gives an instant copy.
-- Two-way Google Calendar sync would need OAuth and a custom domain; see the Later list in PLAN.md.
+- Two-way Google Calendar sync would need OAuth and a custom domain.

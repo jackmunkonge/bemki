@@ -1,4 +1,4 @@
-// Seeds the dev database with the data the Figma mockups use (see PLAN.md, Seed data).
+// Seeds the dev database with the data the Figma mockups use.
 // The mockups are dated around Tue 23 Dec 2025, so seeded dates sit in the past.
 // WIPES every table first. Run with: npm run db:seed (add -- --yes for a non-local database).
 import { mkdir, writeFile } from 'node:fs/promises';

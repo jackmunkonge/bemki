@@ -51,6 +51,3 @@ Thumbs.db
 /.next-e2e/
 /test-results/
 /playwright-report/
-
-# Personal plan, kept local
-PLAN.md

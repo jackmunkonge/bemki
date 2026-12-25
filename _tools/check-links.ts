@@ -8,7 +8,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { readNotes, ROOT, wikiLinks } from './map-notes';
 
-const SCAN = ['AGENTS.md', 'README.md', 'PLAN.md', '_shared', '_templates', 'decisions', 'map', 'workflows', 'incidents'];
+const SCAN = ['AGENTS.md', 'README.md', '_shared', '_templates', 'decisions', 'map', 'workflows', 'incidents'];
 
 function markdownFiles(p: string): string[] {
   const abs = join(ROOT, p);
