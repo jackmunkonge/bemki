@@ -1,9 +1,10 @@
 'use client';
-import { Button, CopyButton, Group, PasswordInput, SegmentedControl, Stack, Text, TextInput } from '@mantine/core';
+import { Button, CopyButton, Group, PasswordInput, SegmentedControl, Stack, Switch, Text, TextInput } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 import { makeResetLink, removeTeacher } from '@/app/actions/admin';
+import { setCalendarEnabled } from '@/app/actions/calendar';
 import { changePassword, updateProfile } from '@/app/actions/profile';
 import type { Locale } from '@/db/schema';
 import { useI18n } from '@/lib/i18n/client';
@@ -144,5 +145,29 @@ export function ResetLinkButton({ userId }: { userId: string }) {
     <Button variant="subtle" loading={pending} onClick={() => start(async () => setLink(await makeResetLink(userId)))}>
       {t('settings.createResetLink')}
     </Button>
+  );
+}
+
+/** Per course: whether classes, the feed and Add to calendar are on. Chibemba is off by default (Preply has its own). */
+export function CalendarSwitch({ courseId, enabled }: { courseId: string; enabled: boolean }) {
+  const { t } = useI18n();
+  const router = useRouter();
+  const [on, setOn] = useState(enabled);
+  const [, start] = useTransition();
+  return (
+    <Switch
+      color="bemki"
+      checked={on}
+      label={t('settings.calendar')}
+      description={t('settings.calendarHint')}
+      onChange={(e) => {
+        const next = e.currentTarget.checked;
+        setOn(next);
+        start(async () => {
+          await setCalendarEnabled(courseId, next);
+          router.refresh();
+        });
+      }}
+    />
   );
 }

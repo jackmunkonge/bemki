@@ -9,7 +9,9 @@ import sharp from 'sharp';
 import * as schema from '../src/db/schema';
 import type { ContentType, NoteType } from '../src/db/schema';
 import { cardFieldsFromEntry, DEFAULT_NOTE_TYPE, defaultDeck } from '../src/lib/anki/cards';
+import { zonedToUtc } from '../src/lib/calendar/zoned';
 import { COURSES } from '../src/lib/courses';
+import { ENVIRONMENT_TIME_ZONE } from '../src/lib/dates';
 import { connect } from './db';
 
 const url = new URL(process.env.DATABASE_URL ?? 'postgres://localhost');
@@ -29,6 +31,7 @@ const guid = () => `bk-seed${String(++guidN).padStart(6, '0')}`;
 
 await db.execute(sql`TRUNCATE TABLE ${sql.join(
   [
+    'feedback_reply', 'feedback_attachment', 'feedback', 'class_session', 'deck_mapping',
     'notification', 'homework_attachment', 'submission', 'homework', 'card', 'export_job', 'source_artifact',
     'reading_batch', 'content_entry', 'lesson', 'password_reset_link', 'invite', 'course_membership', 'course',
     'verification', 'session', 'account', '"user"',
@@ -43,6 +46,7 @@ async function person(id: string, name: string, email: string, role: 'student' |
   await db.insert(schema.account).values({ id: `acc-${id}`, accountId: id, providerId: 'credential', userId: id, password: hash, createdAt: joined });
 }
 await person('u-theo', 'Theo Banda', 'theo@example.com', 'student', true, 'en', at('2025-08-20'));
+await db.update(schema.user).set({ calendarToken: 'c4Rk9tLm2v' }).where(sql`${schema.user.id} = 'u-theo'`);
 await person('u-camila', 'Camila Rocha', 'camila@example.com', 'teacher', false, 'pt-BR', at('2025-09-02'));
 
 // --- Courses, memberships, invites ---------------------------------------
@@ -290,6 +294,71 @@ await db.insert(schema.homework).values([
   { courseId: pt.id, title: 'Read the short text about Carnaval and answer the questions', instructions: 'Read the text, then answer the five questions in full sentences.', dueDate: '2026-01-09', status: 'not_started', createdBy: 'u-camila', createdAt: at('2025-12-23', '16:00') },
   { courseId: bemba.id, title: 'Learn the numbers 1 to 20', instructions: 'Be ready to count to 20 and back in class.', dueDate: '2026-01-12', status: 'not_started', createdBy: 'u-theo', createdAt: at('2025-12-22', '20:00') },
 ]);
+
+// --- Classes: PT-BR on Tue and Thu, 15:00–16:00 in this machine's zone -------
+const tz = ENVIRONMENT_TIME_ZONE;
+await db.update(schema.course).set({ schedule: { days: [2, 4], start: '15:00', end: '16:00', timeZone: tz } }).where(sql`${schema.course.id} = ${pt.id}`);
+const classDates = ['2025-11-27', '2025-12-02', '2025-12-04', '2025-12-09', '2025-12-11', '2025-12-16', '2025-12-18', '2025-12-23'];
+let classN = 0;
+const classUid = () => `class-seed-${++classN}@bemki`;
+for (const d of classDates) {
+  await db.insert(schema.classSession).values({ uid: classUid(), courseId: pt.id, slotDate: d, startsAt: zonedToUtc(d, '15:00', tz), endsAt: zonedToUtc(d, '16:00', tz), createdAt: at('2025-11-20') });
+}
+// Thu 25 Dec moved to Tue 30 Dec by Camila on Mon 22 Dec; the usual Tue 30 Dec slot gave way to it.
+await db.insert(schema.classSession).values([
+  {
+    uid: classUid(),
+    courseId: pt.id,
+    slotDate: '2025-12-25',
+    startsAt: zonedToUtc('2025-12-30', '15:00', tz),
+    endsAt: zonedToUtc('2025-12-30', '16:00', tz),
+    sequence: 1,
+    movedFrom: zonedToUtc('2025-12-25', '15:00', tz),
+    movedBy: 'u-camila',
+    movedAt: at('2025-12-22', '14:00'),
+    createdAt: at('2025-11-20'),
+  },
+  { uid: classUid(), courseId: pt.id, slotDate: '2025-12-30', startsAt: zonedToUtc('2025-12-30', '15:00', tz), endsAt: zonedToUtc('2025-12-30', '16:00', tz), cancelledAt: at('2025-12-22', '14:00'), sequence: 1, createdAt: at('2025-11-20') },
+]);
+
+// --- Tags on a few cards, and the export history -----------------------------
+await db.execute(sql`UPDATE card SET tags = '{cozinha}' WHERE front IN ('a geladeira', 'a panela', 'o fogão', 'a pia')`);
+await db.execute(sql`UPDATE card SET tags = '{greetings}' WHERE front IN ('Mwashibukeni', 'Muli shani?', 'Mwapoleni', 'Shalenipo')`);
+const exported = await db.execute<{ id: string; code: string }>(
+  sql`SELECT card.id, course.code FROM card JOIN course ON course.id = card.course_id WHERE card.status = 'exported'`,
+);
+const exportedRows = (exported as unknown as { rows: { id: string; code: string }[] }).rows ?? (exported as unknown as { id: string; code: string }[]);
+const perCourse = exportedRows.reduce<Record<string, number>>((m, r) => ({ ...m, [r.code]: (m[r.code] ?? 0) + 1 }), {});
+await db
+  .update(schema.exportJob)
+  .set({ cardIds: exportedRows.map((r) => r.id), cardCount: exportedRows.length, byCourse: perCourse })
+  .where(sql`${schema.exportJob.id} = ${exportJob.id}`);
+
+// --- Feedback (3 new, as in the mockups) --------------------------------------
+const [bug] = await db
+  .insert(schema.feedback)
+  .values({
+    userId: 'u-camila',
+    type: 'bug',
+    did: 'Pasted 12 lines from my notes into Bulk paste on the Tue 23 Dec lesson',
+    expected: 'All 12 items in the preview',
+    happened: 'Only 9 showed. The three lines starting with “ã” were left out, with no message',
+    page: '/lessons',
+    createdAt: at('2025-12-23', '16:42'),
+  })
+  .returning();
+await db.insert(schema.feedback).values([
+  { userId: 'u-camila', type: 'feature', description: 'Let me paste my lesson notes as they are, with headings like “Vocab:” and “Correções:”, instead of putting | between the parts. I already write them that way in Google Docs.', rating: 4, page: '/lessons', createdAt: at('2025-12-23', '17:05') },
+  { userId: 'u-theo', type: 'feature', description: 'Sort the card inbox by lesson date, so cards from one class stay together', rating: 3, page: '/inbox', createdAt: at('2025-12-21', '20:10') },
+  { userId: 'u-theo', type: 'feature', description: 'Show the next class on the dashboard', rating: 4, status: 'planned', page: '/', createdAt: at('2025-12-10', '19:00') },
+  { userId: 'u-camila', type: 'bug', did: 'Opened a lesson on my phone', expected: 'The items list', happened: 'The bulk paste button covered the last item', status: 'done', page: '/lessons', createdAt: at('2025-12-02', '15:30') },
+  { userId: 'u-theo', type: 'feature', description: 'Spaced repetition inside Bemki', rating: 1, status: 'wont_do', page: '/', createdAt: at('2025-11-30', '21:00') },
+]);
+if (!usesBucket) {
+  const key = `feedback/${crypto.randomUUID()}.png`;
+  await slideImage(key, 'Bulk paste', ['9 items ready to add', 'a geladeira = the fridge', '…']);
+  await db.insert(schema.feedbackAttachment).values({ feedbackId: bug.id, kind: 'screenshot', storageKey: key, filename: 'screenshot.png', contentType: 'image/png', size: 219_000, createdAt: at('2025-12-23', '16:42') });
+}
 
 // --- Notifications (3 unread for Theo) ---------------------------------------
 const [lesson23] = await db.select().from(schema.lesson).where(sql`${schema.lesson.date} = '2025-12-23' and ${schema.lesson.courseId} = ${pt.id}`);

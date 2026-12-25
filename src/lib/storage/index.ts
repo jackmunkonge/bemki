@@ -17,7 +17,7 @@ export function storage(): Storage {
   return instance;
 }
 
-export function storageKey(prefix: 'screenshots' | 'homework', filename: string) {
+export function storageKey(prefix: 'screenshots' | 'homework' | 'feedback', filename: string) {
   const ext = filename.includes('.') ? filename.split('.').pop()!.toLowerCase().replace(/[^a-z0-9]/g, '') : 'bin';
   return `${prefix}/${crypto.randomUUID()}.${ext || 'bin'}`;
 }

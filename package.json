@@ -3,6 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": ">=24.21"
+  },
   "scripts": {
     "dev": "next dev",
     "build": "next build",
@@ -15,7 +18,14 @@
     "icons": "tsx scripts/generate-icons.ts",
     "reset-link": "tsx scripts/reset-link.ts",
     "storage:cors": "tsx scripts/storage-cors.ts",
-    "check:locales": "tsx _tools/check-locales.ts"
+    "check:locales": "tsx _tools/check-locales.ts",
+    "check:links": "tsx _tools/check-links.ts",
+    "map:impact": "tsx _tools/build-impact.ts",
+    "check:impact": "tsx _tools/build-impact.ts --check",
+    "db:check": "drizzle-kit check",
+    "anki:compare": "tsx --conditions=react-server workflows/anki-export-change/compare.ts",
+    "e2e": "playwright test",
+    "check:migrations": "tsx _tools/check-migrations.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1196.0",
@@ -41,6 +51,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "@types/node": "^26.6.12",
     "@types/pg": "^8.23.1",
     "@types/react": "^19.3.4",

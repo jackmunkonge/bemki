@@ -43,3 +43,11 @@ Thumbs.db
 
 # Claude Code local settings
 .claude/settings.local.json
+
+# Anki export workflow scratch output
+/workflows/anki-export-change/out/
+
+# End-to-end tests
+/.next-e2e/
+/test-results/
+/playwright-report/

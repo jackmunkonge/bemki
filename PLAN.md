@@ -215,7 +215,8 @@ There are two environments, dev and prod, and no preview deployments.
 | **Secrets** | `.env.local` (git-ignored) | Vercel's Production environment variables |
 
 - **No previews.** `vercel.json`'s `ignoreCommand` skips any build not on `main` (`[ "$VERCEL_GIT_COMMIT_REF" != "main" ]`, which exits 0 and so skips the build). Pushing a non-`main` branch therefore deploys nothing.
-- **Migrations** run on `dev` first, then on `main` as part of the release. This is the "Database migration" workflow below.
+- **Migrations** run straight on `dev` (reset it from `main` if one goes wrong), then on `main` as part of the release: Vercel builds, then migrates. CI replays every migration on seeded data before merge, and a guard refuses SQL that deletes data unless it's marked. This is the "Database migration" workflow below.
+- **Tests.** Pull requests run the fast checks. Merges to `main` also run the Playwright e2e suite against a seeded Postgres in CI (`npm run e2e` locally).
 - **Refreshing dev.** Reset `dev` from its parent when it drifts. This also resets its files. Dev holds real lesson data, so it stays private like prod.
 
 ---
@@ -258,7 +259,7 @@ _tools/          link check, impact.md rebuild, locale key check
 |---|---|---|
 | Feedback item → fix | triage → spec → build → verify | I approve the spec; tests pass |
 | Changing the Anki export | change → regenerate a known-good sample deck → compare | script compares old and new exports; no stable ID changed |
-| Database migration | write → run on a Neon branch → apply | migration runs cleanly on the branch |
+| Database migration | write → apply to dev → ship | CI replays it on seeded data with no rows lost; no unmarked destructive SQL |
 | New UI text | add → translate | script checks that EN and PT have the same keys |
 | Changing the batch format | change prompt, schema and importer → run a saved sample batch → compare | the sample's results still import, and its cards are unchanged |
 
@@ -288,27 +289,36 @@ I add other workflows only after the same work has come up a few times. Feedback
 - ~~ICM groundwork: `AGENTS.md`, `_shared/rules.md`, decision notes for auth without email, batch screenshot reading and the single Next.js stack~~
 
 **Phase 0 — manual steps** (the code is built; these need a person with the accounts)
-- **Neon project:** create a project on the Free plan. Its default branch is `main` (prod). Create a branch `dev` from `main`. Copy each branch's pooled connection string.
-- **Neon Object Storage:** turn it on for the project and create a private bucket on `main` (the `dev` branch gets a copy-on-write copy). Create an access key and note the endpoint, region and bucket name.
-- **Bucket CORS:** allow the browser to upload and download directly: `npm run storage:cors -- https://bemki.vercel.app http://localhost:3000` with the bucket's credentials in `.env.local`. If Neon's bucket API refuses it, set the same rules (GET, PUT, HEAD from those origins) in the Neon console.
-- **`.env.local` for dev:** copy `.env.example` and fill in the `dev` branch's `DATABASE_URL`, a new `BETTER_AUTH_SECRET` (`openssl rand -base64 32`), a `SETUP_TOKEN` (`openssl rand -hex 16`) and the `NEON_STORAGE_*` values (or leave `NEON_STORAGE_*` empty to store files on local disk).
-- **Migrate dev:** `npm run db:migrate`. To check the screens against Figma, also `npm run db:seed -- --yes`. Seeding wipes the database, so only do it before real lessons go in.
-- **Vercel project:** import the GitHub repo on the Hobby plan and name it `bemki`, so it lives at `bemki.vercel.app` (`bemki-two` if that's taken). Set the production branch to `main`. `vercel.json` already skips every non-production build and runs migrations before each production build.
-- **Vercel environment variables (Production only):** the `main` branch's `DATABASE_URL`, a different `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL` set to the real URL (e.g. `https://bemki.vercel.app`), `SETUP_TOKEN` and the `NEON_STORAGE_*` values.
-- **First deploy:** merge `phase-0-mvp` into `main`. Then open the site, go through `/setup` with the `SETUP_TOKEN`, and finish onboarding as the student-admin.
-- **Invite the teacher:** in Settings, under Courses and invites, copy the Portuguese invite link and send it to Camila by hand.
-- **Phone:** open the site on the phone and add it to the home screen to install it as an app.
-- **Anki:** check that desktop Anki is 2.1.55 or later, so CSV re-imports update notes by GUID instead of duplicating them.
+- ~~**Neon project:** create a project on the Free plan. Its default branch is `main` (prod). Create a branch `dev` from `main`. Copy each branch's pooled connection string.~~
+- ~~**Neon Object Storage:** turn it on for the project and create a private bucket on `main` (the `dev` branch gets a copy-on-write copy). Create an access key and note the endpoint, region and bucket name.~~
+- ~~**Bucket CORS:** allow the browser to upload and download directly: `npm run storage:cors -- https://bemki.vercel.app http://localhost:3000` with the bucket's credentials in `.env.local`. If Neon's bucket API refuses it, set the same rules (GET, PUT, HEAD from those origins) in the Neon console.~~
+- ~~**`.env.local` for dev:** copy `.env.example` and fill in the `dev` branch's `DATABASE_URL`, a new `BETTER_AUTH_SECRET` (`openssl rand -base64 32`), a `SETUP_TOKEN` (`openssl rand -hex 16`) and the `NEON_STORAGE_*` values (or leave `NEON_STORAGE_*` empty to store files on local disk).~~
+- ~~**Migrate dev:** `npm run db:migrate`. To check the screens against Figma, also `npm run db:seed -- --yes`. Seeding wipes the database, so only do it before real lessons go in.~~
+- ~~**Vercel project:** import the GitHub repo on the Hobby plan and name it `bemki`, so it lives at `bemki.vercel.app` (`bemki-two` if that's taken). Set the production branch to `main`. `vercel.json` already skips every build not on `main` and runs migrations before each production build.~~
+- ~~**Vercel environment variables (Production only):** the `main` branch's `DATABASE_URL`, a different `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL` set to the real URL (e.g. `https://bemki.vercel.app`), `SETUP_TOKEN` and the `NEON_STORAGE_*` values.~~
+- ~~**First deploy:** merge `phase-0-mvp` into `main`. Then open the site, go through `/setup` with the `SETUP_TOKEN`, and finish onboarding as the student-admin.~~
+- ~~**Invite the teacher:** in Settings, under Courses and invites, copy the Portuguese invite link and send it to Camila by hand.~~
+- ~~**Phone:** open the site on the phone and add it to the home screen to install it as an app.~~
+- ~~**Anki:** check that desktop Anki is 2.1.55 or later, so CSV re-imports update notes by GUID instead of duplicating them.~~
 
 **Phase 1**
-- PT-BR class scheduling with the `.ics` feed and "Add to calendar", plus next class on the dashboard
-- `.apkg` export
-- Tags, deck mapping, dedupe, export status
-- AnkiConnect
-- Homework reminders in the notifications inbox
-- Bug report and feature request forms, with the admin feedback inbox
-- ICM map of Phase 0 data types and flows, `impact.md`, and CI checks
-- Workflows for Anki export changes and migrations
+- ~~PT-BR class scheduling with the `.ics` feed and "Add to calendar", plus next class on the dashboard~~
+- ~~`.apkg` export~~
+- ~~Tags, deck mapping, dedupe, export status~~
+- ~~AnkiConnect~~
+- ~~Homework reminders in the notifications inbox~~
+- ~~Bug report and feature request forms, with the admin feedback inbox~~
+- ~~ICM map of Phase 0 data types and flows, `impact.md`, and CI checks~~
+- ~~Workflows for Anki export changes and migrations~~
+
+**Phase 1 — manual steps**
+- **Migrate:** follow `workflows/database-migration/` for `drizzle/0001_phase1.sql`: run `npm run db:migrate` on `dev`. Open the screens that use the new tables, then paste the output and what you checked into the run log, `workflows/database-migration/runs/0001-phase1.md`, and commit it before merging. Production migrates itself when the branch is merged into `main`.
+- **Class times:** Camila (or I, while the course has no teacher) opens Calendar and sets the Portuguese class days and times.
+- **Calendar feed:** on each phone or computer, copy the feed link from Calendar and subscribe to it (Google: Other calendars, then From URL; Apple: File, then New Calendar Subscription).
+- **AnkiConnect:** in desktop Anki, Tools, then Add-ons, then Get Add-ons, code `2055492159`. Restart Anki, then send from Export and choose Yes when Anki asks to trust Bemki.
+- **CI:** the first PR runs `.github/workflows/ci.yml`. In GitHub, make the `checks` and `migrations` jobs required on `main`. The `e2e` job runs after each merge to `main`, or by hand from the Actions tab.
+- **After merging to `main`:** check that the Vercel build log ends with "Migrations applied" and that the GitHub `e2e` job passes. Then open the live app and check Calendar, Export and the feedback inbox. If prod data looks wrong, restore Neon `main` to just before the deploy soon, because the Free plan's restore window is short. Tick "Applied" in the run log.
+- **Local e2e (optional, only to run `npm run e2e` yourself):** keep Postgres running on localhost (`createdb bemki_e2e`) and run `npx playwright install chromium` once.
 
 **Phase 2**
 - Browser extension to capture Preply slides as screenshots

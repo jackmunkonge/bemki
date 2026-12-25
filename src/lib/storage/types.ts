@@ -16,5 +16,7 @@ export const PRESIGN_SECONDS = 10 * 60;
 export const MAX_UPLOAD_BYTES = {
   screenshot: 15 * 1024 * 1024,
   attachment: 25 * 1024 * 1024,
+  /** Feedback files, screenshots and screen recordings. Recordings are the likeliest to be big. */
+  feedback: 50 * 1024 * 1024,
 } as const;
 export type UploadKind = keyof typeof MAX_UPLOAD_BYTES;

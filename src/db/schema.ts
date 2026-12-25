@@ -1,4 +1,6 @@
+import { sql } from 'drizzle-orm';
 import {
+  bigint,
   boolean,
   date,
   index,
@@ -21,7 +23,7 @@ const updatedAt = () =>
 
 // ---------------------------------------------------------------------------
 // Better Auth tables. Column names and types must match what Better Auth
-// expects (see map note: auth boundary). Extra user fields are declared in
+// expects (see map/objects/user.md). Extra user fields are declared in
 // src/lib/auth.ts as additionalFields.
 // ---------------------------------------------------------------------------
 
@@ -97,8 +99,13 @@ export const course = pgTable('course', {
   /** Anki deck prefix, e.g. PT-BR::Vocab. An identifier, never translated. */
   deckPrefix: text('deck_prefix').notNull(),
   calendarEnabled: boolean('calendar_enabled').notNull().default(false),
+  /** The weekly class pattern classes are generated from. Null until someone sets it. */
+  schedule: jsonb('schedule').$type<ClassSchedule>(),
   createdAt: createdAt(),
 });
+
+/** Weekly pattern: ISO weekdays (1 = Monday), wall-clock start and end in `timeZone`. */
+export type ClassSchedule = { days: number[]; start: string; end: string; timeZone: string };
 
 export const courseMembership = pgTable(
   'course_membership',
@@ -250,10 +257,16 @@ export const sourceArtifact = pgTable(
 export const noteTypeEnum = pgEnum('note_type', ['basic', 'basic-reversed', 'basic-typein', 'cloze']);
 export const cardStatusEnum = pgEnum('card_status', ['suggested', 'approved', 'exported']);
 
+export const exportFormatEnum = pgEnum('export_format', ['csv', 'apkg', 'ankiconnect']);
+
 export const exportJob = pgTable('export_job', {
   id: id(),
-  format: text('format').notNull().default('csv'),
+  format: exportFormatEnum('format').notNull().default('csv'),
   cardCount: integer('card_count').notNull(),
+  /** The cards in this export, so the same file can be downloaded again. */
+  cardIds: text('card_ids').array().notNull().default(sql`'{}'::text[]`),
+  /** Cards per course, e.g. { 'pt-br': 29, bemba: 12 }. */
+  byCourse: jsonb('by_course').$type<Partial<Record<CourseCode, number>>>().notNull().default({}),
   createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
   createdAt: createdAt(),
 });
@@ -287,11 +300,63 @@ export const card = pgTable(
     batchId: text('batch_id').references(() => readingBatch.id, { onDelete: 'set null' }),
     approvedAt: timestamp('approved_at', { withTimezone: true }),
     exportedAt: timestamp('exported_at', { withTimezone: true }),
+    /** Free tags, exported to Anki next to the automatic ones (bemki, course, content type). */
+    tags: text('tags').array().notNull().default(sql`'{}'::text[]`),
+    /** The note's id in the student's Anki, set by AnkiConnect, so a re-send updates it. */
+    ankiNoteId: bigint('anki_note_id', { mode: 'number' }),
     lastExportJobId: text('last_export_job_id').references(() => exportJob.id, { onDelete: 'set null' }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [index('card_status_idx').on(t.status), index('card_lesson_idx').on(t.lessonId)],
+);
+
+/** The deck a course's new cards of one content type go to, instead of the default `Prefix::Type`. */
+export const deckMapping = pgTable(
+  'deck_mapping',
+  {
+    id: id(),
+    courseId: text('course_id')
+      .notNull()
+      .references(() => course.id, { onDelete: 'cascade' }),
+    contentType: contentTypeEnum('content_type').notNull(),
+    deck: text('deck').notNull(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex('deck_mapping_unique').on(t.courseId, t.contentType)],
+);
+
+// ---------------------------------------------------------------------------
+// Classes (calendar)
+// ---------------------------------------------------------------------------
+
+/**
+ * One class. `uid` is its calendar event UID: set once and never changed, so
+ * moving a class moves the event in every subscribed calendar. `slotDate` is
+ * the date the weekly schedule gave it, which keeps generation idempotent even
+ * after the class moves.
+ */
+export const classSession = pgTable(
+  'class_session',
+  {
+    id: id(),
+    uid: text('uid').notNull().unique(),
+    courseId: text('course_id')
+      .notNull()
+      .references(() => course.id, { onDelete: 'cascade' }),
+    slotDate: date('slot_date', { mode: 'string' }).notNull(),
+    startsAt: timestamp('starts_at', { withTimezone: true }).notNull(),
+    endsAt: timestamp('ends_at', { withTimezone: true }).notNull(),
+    /** Bumped on every change, as the iCalendar SEQUENCE. */
+    sequence: integer('sequence').notNull().default(0),
+    movedFrom: timestamp('moved_from', { withTimezone: true }),
+    movedBy: text('moved_by').references(() => user.id, { onDelete: 'set null' }),
+    movedAt: timestamp('moved_at', { withTimezone: true }),
+    cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex('class_session_slot_unique').on(t.courseId, t.slotDate), index('class_session_starts_idx').on(t.startsAt)],
 );
 
 // ---------------------------------------------------------------------------
@@ -350,6 +415,11 @@ export const notificationKindEnum = pgEnum('notification_kind', [
   'cards_imported',
   'homework_set',
   'homework_handed_in',
+  'homework_due',
+  'class_moved',
+  'feedback_new',
+  'feedback_status',
+  'feedback_reply',
 ]);
 
 /** Text is rendered at display time from `kind` + `data`, so it follows the reader's language. */
@@ -372,6 +442,62 @@ export const notification = pgTable(
   (t) => [index('notification_user_idx').on(t.userId, t.readAt)],
 );
 
+// ---------------------------------------------------------------------------
+// Feedback (bug reports and feature requests)
+// ---------------------------------------------------------------------------
+
+export const feedbackTypeEnum = pgEnum('feedback_type', ['bug', 'feature']);
+export const feedbackStatusEnum = pgEnum('feedback_status', ['new', 'planned', 'done', 'wont_do']);
+
+/**
+ * - bug: did, expected, happened
+ * - feature: description, rating (5 essential … 1 might be nice one day)
+ */
+export const feedback = pgTable(
+  'feedback',
+  {
+    id: id(),
+    userId: text('user_id').references(() => user.id, { onDelete: 'set null' }),
+    type: feedbackTypeEnum('type').notNull(),
+    status: feedbackStatusEnum('status').notNull().default('new'),
+    did: text('did').notNull().default(''),
+    expected: text('expected').notNull().default(''),
+    happened: text('happened').notNull().default(''),
+    description: text('description').notNull().default(''),
+    rating: integer('rating'),
+    /** The page the sender was on when they opened the form. */
+    page: text('page').notNull().default(''),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index('feedback_status_idx').on(t.status)],
+);
+
+export const feedbackAttachmentKindEnum = pgEnum('feedback_attachment_kind', ['file', 'screenshot', 'recording']);
+
+export const feedbackAttachment = pgTable('feedback_attachment', {
+  id: id(),
+  feedbackId: text('feedback_id')
+    .notNull()
+    .references(() => feedback.id, { onDelete: 'cascade' }),
+  kind: feedbackAttachmentKindEnum('kind').notNull(),
+  storageKey: text('storage_key').notNull().unique(),
+  filename: text('filename').notNull(),
+  contentType: text('content_type').notNull(),
+  size: integer('size').notNull(),
+  createdAt: createdAt(),
+});
+
+export const feedbackReply = pgTable('feedback_reply', {
+  id: id(),
+  feedbackId: text('feedback_id')
+    .notNull()
+    .references(() => feedback.id, { onDelete: 'cascade' }),
+  userId: text('user_id').references(() => user.id, { onDelete: 'set null' }),
+  body: text('body').notNull(),
+  createdAt: createdAt(),
+});
+
 export type User = typeof user.$inferSelect;
 export type Course = typeof course.$inferSelect;
 export type Lesson = typeof lesson.$inferSelect;
@@ -380,6 +506,10 @@ export type SourceArtifact = typeof sourceArtifact.$inferSelect;
 export type Card = typeof card.$inferSelect;
 export type Homework = typeof homework.$inferSelect;
 export type Notification = typeof notification.$inferSelect;
+export type ClassSession = typeof classSession.$inferSelect;
+export type Feedback = typeof feedback.$inferSelect;
+export type FeedbackStatus = (typeof feedbackStatusEnum.enumValues)[number];
+export type FeedbackType = (typeof feedbackTypeEnum.enumValues)[number];
 export type ContentType = (typeof contentTypeEnum.enumValues)[number];
 export type NoteType = (typeof noteTypeEnum.enumValues)[number];
 export type CourseCode = (typeof courseCodeEnum.enumValues)[number];

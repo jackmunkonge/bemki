@@ -1,9 +1,10 @@
 import 'server-only';
 import { and, eq, inArray, ne } from 'drizzle-orm';
 import { db, schema } from '@/db';
-import { DEFAULT_NOTE_TYPE, defaultDeck } from '@/lib/anki/cards';
+import { DEFAULT_NOTE_TYPE } from '@/lib/anki/cards';
 import type { BatchResult } from '@/lib/batch/format';
 import { newGuid } from '@/lib/ids';
+import { deckResolver } from './decks';
 import { notify } from './notifications';
 
 export type ImportSummary = {
@@ -30,6 +31,7 @@ export async function importBatchResult(result: BatchResult, userId: string): Pr
   const summary: ImportSummary = { screenshotsRead: 0, cardsCreated: 0, alreadyRead: 0, unknown: 0, leftInQueue: 0 };
   const [batch] = await db.select().from(schema.readingBatch).where(eq(schema.readingBatch.id, result.batchId));
   const now = new Date();
+  const deckFor = await deckResolver([...new Set(artifacts.map((r) => r.a.courseId))]);
 
   await db.transaction(async (tx) => {
     for (const shot of result.screenshots) {
@@ -61,7 +63,7 @@ export async function importBatchResult(result: BatchResult, userId: string): Pr
             lessonId: row.a.lessonId,
             contentType: c.type,
             noteType: DEFAULT_NOTE_TYPE[c.type],
-            deck: defaultDeck(row.deckPrefix, c.type),
+            deck: deckFor(row.a.courseId, row.deckPrefix, c.type),
             front: c.bemba,
             back: c.english,
             notes: c.notes,

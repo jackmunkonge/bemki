@@ -3,7 +3,7 @@ import { asc, eq } from 'drizzle-orm';
 import { KeyRound, School, User, Users } from 'lucide-react';
 import { CardHead } from '@/components/CardHead';
 import { PageHeader } from '@/components/PageHeader';
-import { CopyField, PasswordForm, ProfileForm, RemoveTeacherButton, ResetLinkButton } from '@/components/settings/SettingsForms';
+import { CalendarSwitch, CopyField, PasswordForm, ProfileForm, RemoveTeacherButton, ResetLinkButton } from '@/components/settings/SettingsForms';
 import { db, schema } from '@/db';
 import { COURSE_FLAG } from '@/lib/courses';
 import { getI18n } from '@/lib/i18n/server';
@@ -59,6 +59,9 @@ export default async function SettingsPage() {
                       <CopyField value={`${base}/invite/${invite.token}`} />
                     </Box>
                   ) : null}
+                  <Box style={{ flexBasis: '100%' }}>
+                    <CalendarSwitch courseId={course.id} enabled={course.calendarEnabled} />
+                  </Box>
                 </Group>
               ))}
             </Stack>

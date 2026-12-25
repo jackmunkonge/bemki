@@ -1,0 +1,220 @@
+{
+  "models": [
+    {
+      "id": "1734600000001",
+      "name": "Bemki Basic",
+      "type": 0,
+      "fields": [
+        "Front",
+        "Back"
+      ],
+      "templates": [
+        {
+          "name": "Card 1",
+          "qfmt": "{{Front}}",
+          "afmt": "{{FrontSide}}\n\n<hr id=answer>\n\n{{Back}}"
+        }
+      ]
+    },
+    {
+      "id": "1734600000002",
+      "name": "Bemki Basic (and reversed card)",
+      "type": 0,
+      "fields": [
+        "Front",
+        "Back"
+      ],
+      "templates": [
+        {
+          "name": "Card 1",
+          "qfmt": "{{Front}}",
+          "afmt": "{{FrontSide}}\n\n<hr id=answer>\n\n{{Back}}"
+        },
+        {
+          "name": "Card 2",
+          "qfmt": "{{Back}}",
+          "afmt": "{{FrontSide}}\n\n<hr id=answer>\n\n{{Front}}"
+        }
+      ]
+    },
+    {
+      "id": "1734600000003",
+      "name": "Bemki Basic (type in the answer)",
+      "type": 0,
+      "fields": [
+        "Front",
+        "Back"
+      ],
+      "templates": [
+        {
+          "name": "Card 1",
+          "qfmt": "{{Front}}\n\n{{type:Back}}",
+          "afmt": "{{Front}}\n\n<hr id=answer>\n\n{{type:Back}}"
+        }
+      ]
+    },
+    {
+      "id": "1734600000004",
+      "name": "Bemki Cloze",
+      "type": 1,
+      "fields": [
+        "Text",
+        "Back Extra"
+      ],
+      "templates": [
+        {
+          "name": "Cloze",
+          "qfmt": "{{cloze:Text}}",
+          "afmt": "{{cloze:Text}}<br>\n{{Back Extra}}"
+        }
+      ]
+    }
+  ],
+  "decks": [
+    {
+      "id": "233339087982985",
+      "name": "Bemba::Grammar"
+    },
+    {
+      "id": "201363865521396",
+      "name": "Bemba::Vocab"
+    },
+    {
+      "id": "1",
+      "name": "Default"
+    },
+    {
+      "id": "116918875523301",
+      "name": "PT-BR::Cloze"
+    },
+    {
+      "id": "159224686739895",
+      "name": "PT-BR::Corrections"
+    },
+    {
+      "id": "257944879416042",
+      "name": "PT-BR::Phrases"
+    },
+    {
+      "id": "100178869791757",
+      "name": "PT-BR::Vocab"
+    }
+  ],
+  "notes": [
+    {
+      "guid": "bk-sample-01",
+      "model": "Bemki Basic",
+      "fields": [
+        "a geladeira",
+        "the fridge"
+      ],
+      "tags": " bemki pt-br vocab "
+    },
+    {
+      "guid": "bk-sample-02",
+      "model": "Bemki Basic (and reversed card)",
+      "fields": [
+        "a panela",
+        "the pan<br><br><small>Feminine</small>"
+      ],
+      "tags": " bemki pt-br vocab cozinha "
+    },
+    {
+      "guid": "bk-sample-03",
+      "model": "Bemki Basic (type in the answer)",
+      "fields": [
+        "Ela é morando em São Paulo<br><br><small>estar + gerúndio</small>",
+        "Ela está morando em São Paulo"
+      ],
+      "tags": " bemki pt-br correction small_talk "
+    },
+    {
+      "guid": "bk-sample-04",
+      "model": "Bemki Cloze",
+      "fields": [
+        "Eu {{c1::morava}} em {{c2::Lisboa}}",
+        "I used to live in Lisbon"
+      ],
+      "tags": " bemki pt-br cloze "
+    },
+    {
+      "guid": "bk-sample-05",
+      "model": "Bemki Basic",
+      "fields": [
+        "Ele disse \"tudo bem\" &amp; saiu &lt;rápido&gt;",
+        "He said \"all good\" &amp; left<br>quickly<br><br><small>Quotes, ampersand, angle brackets and a line break</small>"
+      ],
+      "tags": " bemki pt-br phrase greetings "
+    },
+    {
+      "guid": "bk-sample-06",
+      "model": "Bemki Basic (and reversed card)",
+      "fields": [
+        "amenshi",
+        "water<br><br><small>class 6</small>"
+      ],
+      "tags": " bemki bemba vocab "
+    },
+    {
+      "guid": "bk-sample-07",
+      "model": "Bemki Basic",
+      "fields": [
+        "ukulya",
+        "to eat"
+      ],
+      "tags": " bemki bemba grammar verbs "
+    }
+  ],
+  "cards": [
+    {
+      "guid": "bk-sample-01",
+      "ord": 0,
+      "deck": "PT-BR::Vocab"
+    },
+    {
+      "guid": "bk-sample-02",
+      "ord": 0,
+      "deck": "PT-BR::Vocab"
+    },
+    {
+      "guid": "bk-sample-02",
+      "ord": 1,
+      "deck": "PT-BR::Vocab"
+    },
+    {
+      "guid": "bk-sample-03",
+      "ord": 0,
+      "deck": "PT-BR::Corrections"
+    },
+    {
+      "guid": "bk-sample-04",
+      "ord": 0,
+      "deck": "PT-BR::Cloze"
+    },
+    {
+      "guid": "bk-sample-04",
+      "ord": 1,
+      "deck": "PT-BR::Cloze"
+    },
+    {
+      "guid": "bk-sample-05",
+      "ord": 0,
+      "deck": "PT-BR::Phrases"
+    },
+    {
+      "guid": "bk-sample-06",
+      "ord": 0,
+      "deck": "Bemba::Vocab"
+    },
+    {
+      "guid": "bk-sample-06",
+      "ord": 1,
+      "deck": "Bemba::Vocab"
+    },
+    {
+      "guid": "bk-sample-07",
+      "ord": 0,
+      "deck": "Bemba::Grammar"
+    }
+  ]
+}
