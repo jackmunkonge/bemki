@@ -312,11 +312,11 @@ I add other workflows only after the same work has come up a few times. Feedback
 - ~~Workflows for Anki export changes and migrations~~
 
 **Phase 1 — manual steps**
-- **Migrate:** follow `workflows/database-migration/` for `drizzle/0001_phase1.sql`: run `npm run db:migrate` on `dev`. Open the screens that use the new tables, then paste the output and what you checked into the run log, `workflows/database-migration/runs/0001-phase1.md`, and commit it before merging. Production migrates itself when the branch is merged into `main`.
+- ~~**Migrate:** follow `workflows/database-migration/` for `drizzle/0001_phase1.sql`: run `npm run db:migrate` on `dev`. Open the screens that use the new tables, then paste the output and what you checked into the run log, `workflows/database-migration/runs/0001-phase1.md`, and commit it before merging. Production migrates itself when the branch is merged into `main`.~~
 - **Class times:** Camila (or I, while the course has no teacher) opens Calendar and sets the Portuguese class days and times.
 - **Calendar feed:** on each phone or computer, copy the feed link from Calendar and subscribe to it (Google: Other calendars, then From URL; Apple: File, then New Calendar Subscription).
 - **AnkiConnect:** in desktop Anki, Tools, then Add-ons, then Get Add-ons, code `2055492159`. Restart Anki, then send from Export and choose Yes when Anki asks to trust Bemki.
-- **CI:** the first PR runs `.github/workflows/ci.yml`. In GitHub, make the `checks` and `migrations` jobs required on `main`. The `e2e` job runs after each merge to `main`, or by hand from the Actions tab.
+- ~~**CI:** the first PR runs `.github/workflows/ci.yml`. In GitHub, make the `checks` and `migrations` jobs required on `main`. The `e2e` job runs after each merge to `main`, or by hand from the Actions tab.~~
 - **After merging to `main`:** check that the Vercel build log ends with "Migrations applied" and that the GitHub `e2e` job passes. Then open the live app and check Calendar, Export and the feedback inbox. If prod data looks wrong, restore Neon `main` to just before the deploy soon, because the Free plan's restore window is short. Tick "Applied" in the run log.
 - **Local e2e (optional, only to run `npm run e2e` yourself):** keep Postgres running on localhost (`createdb bemki_e2e`) and run `npx playwright install chromium` once.
 
