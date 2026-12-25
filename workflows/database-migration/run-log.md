@@ -1,24 +1,26 @@
 # Migration run: NNNN-short-name
 
+<!-- Copy this file to runs/NNNN-short-name.md and fill it in as you go. -->
+
 - **Date:**
 - **Migration file:** `drizzle/NNNN_short-name.sql`
-- **Neon branch:** `migrate-short-name`, from `dev`
 
 ## What changes
 
-Tables and columns added, changed or removed, and what happens to existing rows.
+In plain words: what gets added, changed or removed, and what happens to the rows already there. If any line is marked `destructive-ok`, say what it deletes and why that's safe.
 
-## Run on the branch
+## Run on dev
 
 ```
-(paste the output of npm run db:migrate)
+(paste what npm run db:migrate printed)
 ```
 
 ## Checked
 
-- [ ] Screens that use the changed tables load
-- [ ] Existing rows look right
-- [ ] `npm run db:check` passes
+- [ ] The screens that use the changed tables load
+- [ ] Existing data still looks right
+- [ ] `npm run db:check` and `npm run check:migrations` pass
+- [ ] The `migrations` CI job passes on the PR
 
 ## Applied
 

@@ -1,11 +1,13 @@
 # Workflows
 
-Numbered steps for work that comes up again and again. Each step leaves something you can open, and the next step waits until it passes its check.
+Some jobs are risky and come up again and again. Each one gets a checklist here, so you do it the same safe way every time.
 
-| Work | Folder | Check |
+Each checklist is a few numbered steps. Every step ends with a **Done when** line: don't start the next step until it's true.
+
+| When you're… | Follow | The safety check |
 |---|---|---|
-| Changing the Anki export | [anki-export-change/](anki-export-change/README.md) | `npm run anki:compare`: the sample deck matches known-good, and no GUID or note type ID changed |
-| Database migration | [database-migration/](database-migration/README.md) | the migration runs cleanly on a throwaway Neon branch |
-| New UI text | none needed | `npm run check:locales` |
+| Changing anything Bemki sends to Anki | [anki-export-change](anki-export-change/README.md) | `npm run anki:compare` |
+| Changing the database (`src/db/schema.ts`) | [database-migration](database-migration/README.md) | CI's `migrations` job and `npm run check:migrations` |
+| Adding or changing UI text | No checklist needed | `npm run check:locales` |
 
-Add a workflow only after the same work has come up a few times.
+Only add a new checklist once the same job has come up a few times.

@@ -28,11 +28,14 @@
 | File storage | `src/lib/storage/` (Neon Object Storage, local disk in dev) |
 | Strings (EN and PT) | `src/lib/i18n/en.ts` defines the keys, `pt.ts` must match |
 | Theme and tokens | `src/theme/` |
-| Map, workflows and their checks | `map/`, `workflows/`, `_tools/` |
+| Map, workflows and their checks | `map/`, `workflows/`, `_tools/` (including the migration guard) |
+| End-to-end tests | `e2e/`, `playwright.config.ts` |
 
 ## Checks before you finish
 
-`npm run lint` (types), `npm test`, `npm run check:locales`, `npm run check:links`, `npm run check:impact`, and `npm run build`. CI runs all of them, plus `npm run db:check`. If you changed a note in `map/`, run `npm run map:impact` first.
+`npm run lint` (types), `npm test`, `npm run check:locales`, `npm run check:links`, `npm run check:impact`, `npm run check:migrations`, and `npm run build`. CI runs all of them on every PR, plus `npm run db:check` and a replay of new migrations on seeded data. If you changed a note in `map/`, run `npm run map:impact` first.
+
+The Playwright e2e suite (`e2e/`, `npm run e2e`) runs in CI only on merges to `main`. Locally it needs a Postgres on localhost: it migrates and re-seeds `bemki_e2e` (or `E2E_DATABASE_URL`, which must be local) and starts its own dev server on port 3100, so it never touches Neon. Run it when you change a flow it covers.
 
 ## Running it
 

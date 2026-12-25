@@ -215,7 +215,8 @@ There are two environments, dev and prod, and no preview deployments.
 | **Secrets** | `.env.local` (git-ignored) | Vercel's Production environment variables |
 
 - **No previews.** `vercel.json`'s `ignoreCommand` skips any build not on `main` (`[ "$VERCEL_GIT_COMMIT_REF" != "main" ]`, which exits 0 and so skips the build). Pushing a non-`main` branch therefore deploys nothing.
-- **Migrations** run on `dev` first, then on `main` as part of the release. This is the "Database migration" workflow below.
+- **Migrations** run straight on `dev` (reset it from `main` if one goes wrong), then on `main` as part of the release: Vercel builds, then migrates. CI replays every migration on seeded data before merge, and a guard refuses SQL that deletes data unless it's marked. This is the "Database migration" workflow below.
+- **Tests.** Pull requests run the fast checks. Merges to `main` also run the Playwright e2e suite against a seeded Postgres in CI (`npm run e2e` locally).
 - **Refreshing dev.** Reset `dev` from its parent when it drifts. This also resets its files. Dev holds real lesson data, so it stays private like prod.
 
 ---
@@ -258,7 +259,7 @@ _tools/          link check, impact.md rebuild, locale key check
 |---|---|---|
 | Feedback item → fix | triage → spec → build → verify | I approve the spec; tests pass |
 | Changing the Anki export | change → regenerate a known-good sample deck → compare | script compares old and new exports; no stable ID changed |
-| Database migration | write → run on a Neon branch → apply | migration runs cleanly on the branch |
+| Database migration | write → apply to dev → ship | CI replays it on seeded data with no rows lost; no unmarked destructive SQL |
 | New UI text | add → translate | script checks that EN and PT have the same keys |
 | Changing the batch format | change prompt, schema and importer → run a saved sample batch → compare | the sample's results still import, and its cards are unchanged |
 
@@ -311,11 +312,13 @@ I add other workflows only after the same work has come up a few times. Feedback
 - ~~Workflows for Anki export changes and migrations~~
 
 **Phase 1 — manual steps**
-- **Migrate:** follow `workflows/database-migration/` for `drizzle/0001_phase1.sql`: run it on a throwaway Neon branch from `dev`, then on `dev`. Production migrates itself when the branch is merged into `main`. The run log is `workflows/database-migration/runs/0001-phase1.md`.
+- **Migrate:** follow `workflows/database-migration/` for `drizzle/0001_phase1.sql`: run `npm run db:migrate` on `dev`. Open the screens that use the new tables, then paste the output and what you checked into the run log, `workflows/database-migration/runs/0001-phase1.md`, and commit it before merging. Production migrates itself when the branch is merged into `main`.
 - **Class times:** Camila (or I, while the course has no teacher) opens Calendar and sets the Portuguese class days and times.
 - **Calendar feed:** on each phone or computer, copy the feed link from Calendar and subscribe to it (Google: Other calendars, then From URL; Apple: File, then New Calendar Subscription).
 - **AnkiConnect:** in desktop Anki, Tools, then Add-ons, then Get Add-ons, code `2055492159`. Restart Anki, then send from Export and choose Yes when Anki asks to trust Bemki.
-- **CI:** the first PR runs `.github/workflows/ci.yml`. In GitHub, make the `checks` job required on `main`.
+- **CI:** the first PR runs `.github/workflows/ci.yml`. In GitHub, make the `checks` and `migrations` jobs required on `main`. The `e2e` job runs after each merge to `main`, or by hand from the Actions tab.
+- **After merging to `main`:** check that the Vercel build log ends with "Migrations applied" and that the GitHub `e2e` job passes. Then open the live app and check Calendar, Export and the feedback inbox. If prod data looks wrong, restore Neon `main` to just before the deploy soon, because the Free plan's restore window is short. Tick "Applied" in the run log.
+- **Local e2e (optional, only to run `npm run e2e` yourself):** keep Postgres running on localhost (`createdb bemki_e2e`) and run `npx playwright install chromium` once.
 
 **Phase 2**
 - Browser extension to capture Preply slides as screenshots
