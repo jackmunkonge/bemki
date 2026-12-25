@@ -32,5 +32,63 @@ jobs:
         run: npm run check:impact
       - name: Migrations agree with each other
         run: npm run db:check
+      - name: No migration deletes data unless marked destructive-ok
+        run: npm run check:migrations
       - name: Build
         run: npm run build
+
+  # Stands in for trying a migration on a Neon branch: main's schema and seed data,
+  # then this PR's migrations on top, then a check that no table lost rows.
+  migrations:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: ci
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgres://ci:ci@localhost:5432/ci
+      BETTER_AUTH_SECRET: ci-only-secret-not-used-anywhere-else
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Migrate and seed with ${{ github.base_ref }}'s code
+        run: |
+          git worktree add ../base "origin/${{ github.base_ref }}"
+          ln -s "$PWD/node_modules" ../base/node_modules
+          cd ../base
+          npx tsx scripts/migrate.ts
+          npx tsx scripts/seed.ts
+      - name: Count rows
+        run: psql "$DATABASE_URL" -Atc "$(cat _tools/row-counts.sql)" | LC_ALL=C sort > before.txt && cat before.txt
+      - name: Apply this PR's migrations to the seeded data
+        run: npm run db:migrate
+      - name: No table lost rows
+        run: |
+          psql "$DATABASE_URL" -Atc "$(cat _tools/row-counts.sql)" | LC_ALL=C sort > after.txt
+          lost=$(LC_ALL=C join -t'|' -a1 -e MISSING -o 0,1.2,2.2 before.txt after.txt | awk -F'|' '$3 == "MISSING" || $3 < $2')
+          if [ -n "$lost" ]; then
+            echo "Tables that lost rows (table|before|after):"; echo "$lost"
+            if git diff "origin/${{ github.base_ref }}" -- drizzle | grep -q 'destructive-ok'; then
+              echo "::warning::Rows were lost, and this PR has a migration marked destructive-ok. Check it is what you meant."
+            else
+              echo "::error::A migration lost rows without a destructive-ok comment."; exit 1
+            fi
+          fi
+      - name: A fresh database migrates and takes this PR's seed
+        run: |
+          psql "$DATABASE_URL" -c 'DROP SCHEMA public CASCADE; CREATE SCHEMA public; DROP SCHEMA IF EXISTS drizzle CASCADE;'
+          npm run db:migrate
+          npm run db:seed
+

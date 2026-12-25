@@ -23,7 +23,8 @@
     "map:impact": "tsx _tools/build-impact.ts",
     "check:impact": "tsx _tools/build-impact.ts --check",
     "db:check": "drizzle-kit check",
-    "anki:compare": "tsx --conditions=react-server workflows/anki-export-change/compare.ts"
+    "anki:compare": "tsx --conditions=react-server workflows/anki-export-change/compare.ts",
+    "check:migrations": "tsx _tools/check-migrations.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1196.0",
