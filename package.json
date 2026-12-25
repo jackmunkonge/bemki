@@ -24,6 +24,7 @@
     "check:impact": "tsx _tools/build-impact.ts --check",
     "db:check": "drizzle-kit check",
     "anki:compare": "tsx --conditions=react-server workflows/anki-export-change/compare.ts",
+    "e2e": "playwright test",
     "check:migrations": "tsx _tools/check-migrations.ts"
   },
   "dependencies": {
@@ -50,6 +51,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "@types/node": "^26.6.12",
     "@types/pg": "^8.23.1",
     "@types/react": "^19.3.4",
