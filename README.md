@@ -2,7 +2,7 @@
 
 A private, mobile-friendly web app that turns language lessons into Anki flashcards: Portuguese content typed in by the teacher, Chibemba from Preply screenshots read in batches. It also tracks homework.
 
-See [PLAN.md](PLAN.md) for what it does and [AGENTS.md](AGENTS.md) for where things live.
+See [AGENTS.md](AGENTS.md) for where things live.
 
 ## Develop
 

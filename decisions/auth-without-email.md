@@ -19,4 +19,4 @@ Bemki has no custom domain yet, so it can't send email reliably. It has three or
 
 - No dependency on an email provider, and nothing to configure for DNS.
 - Recovery needs a person in the loop. That's fine at this size.
-- When a custom domain arrives (see PLAN.md, Later), add Resend for verification and reset emails, and Google sign-in.
+- When a custom domain arrives, add Resend for verification and reset emails, and Google sign-in.

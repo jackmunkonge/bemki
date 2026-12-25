@@ -1,6 +1,6 @@
 # Bemki design system
 
-Read this before designing or building any Bemki screen, whether in Figma or in code. It extends the Design section of [PLAN.md](../PLAN.md), and where the two differ, this file wins.
+Read this before designing or building any Bemki screen, whether in Figma or in code.
 
 - **Reference design:** the dashboard in Figma, section "Dashboard — Mantine (chosen direction)" on the page "🔎 Under Review": https://www.figma.com/design/r6Nk7uvYCYXdjOH7PqTnps/Bemki---V1-UI?node-id=8-979
 - **Page layout:** "🔎 Under Review" has two columns. Student screens (Student mode, plus admin and shared screens) are on the left at x 0. Teacher screens (Teacher mode) are on the right at x 5100. Put a new section in the column of the person who sees it.
