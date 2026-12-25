@@ -1,6 +1,6 @@
 # Bemki: where to go
 
-- **What Bemki is, its features and roadmap:** [PLAN.md](PLAN.md)
+- **What Bemki is, its features and roadmap:** `PLAN.md` (local only, not in the repo)
 - **Rules every change must keep:** [_shared/rules.md](_shared/rules.md). Read before any change.
 - **Before changing a data type or flow:** read its note in [map/](map/README.md). [map/impact.md](map/impact.md) lists, for each file, the notes to read first.
 - **Repeated work (Anki export changes, migrations):** follow the numbered steps in [workflows/](workflows/README.md).
