@@ -1,14 +1,17 @@
-// End-to-end tests (npm run e2e). They run against a local Postgres that global-setup
-// migrates and re-seeds, never against Neon. CI runs them only on main (see .github/workflows/ci.yml).
+// End-to-end tests (npm run e2e). They run against a local Postgres that the web server
+// command migrates and re-seeds before starting, never against Neon. CI runs them only on main (see .github/workflows/ci.yml).
 import { defineConfig, devices } from '@playwright/test';
 
 const PORT = 3100;
-export const E2E_DATABASE_URL = process.env.E2E_DATABASE_URL ?? 'postgres://localhost:5432/bemki_e2e';
+const E2E_DATABASE_URL = process.env.E2E_DATABASE_URL ?? 'postgres://localhost:5432/bemki_e2e';
+const E2E_HOST = new URL(E2E_DATABASE_URL).hostname;
+if (E2E_HOST !== 'localhost' && E2E_HOST !== '127.0.0.1') {
+  throw new Error(`E2E_DATABASE_URL must be a local Postgres, not ${E2E_HOST}: the seed wipes it`);
+}
 const BASE_URL = `http://localhost:${PORT}`;
 
 export default defineConfig({
   testDir: 'e2e',
-  globalSetup: './e2e/global-setup.ts',
   fullyParallel: false,
   workers: 1,
   retries: process.env.CI ? 1 : 0,
@@ -24,7 +27,9 @@ export default defineConfig({
   webServer: {
     // A dev server: it stores files on local disk and has no sign-in rate limit, so no
     // production guard is loosened for tests. CI's checks job covers the production build.
-    command: `npx next dev -p ${PORT}`,
+    // Migrate and seed first: Playwright waits for /sign-in, which reads the user table,
+    // and it starts the web server before any globalSetup would run.
+    command: `npx tsx scripts/migrate.ts && npx tsx scripts/seed.ts && npx next dev -p ${PORT}`,
     url: `${BASE_URL}/sign-in`,
     reuseExistingServer: false,
     timeout: 120_000,
