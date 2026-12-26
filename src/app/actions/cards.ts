@@ -59,13 +59,19 @@ export async function approveCards(cardIds: string[]) {
   return { approved: ok.length, skipped: cards.length - ok.length };
 }
 
+/** Sets the note type of several cards. A changed exported card goes back to the backlog, so Anki gets it. */
 export async function setCardsNoteType(cardIds: string[], type: string) {
   await actionStudent();
   const nt = noteType.parse(type);
   const list = ids.parse(cardIds);
-  const cards = await db.select({ id: schema.card.id, front: schema.card.front }).from(schema.card).where(inArray(schema.card.id, list));
-  const ok = cards.filter((c) => nt !== 'cloze' || isCloze(c.front)).map((c) => c.id);
-  if (ok.length) await db.update(schema.card).set({ noteType: nt }).where(inArray(schema.card.id, ok));
+  const cards = await db.select({ id: schema.card.id, front: schema.card.front, noteType: schema.card.noteType, status: schema.card.status }).from(schema.card).where(inArray(schema.card.id, list));
+  const ok = cards.filter((c) => nt !== 'cloze' || isCloze(c.front));
+  for (const c of ok.filter((c) => c.noteType !== nt)) {
+    await db
+      .update(schema.card)
+      .set({ noteType: nt, status: c.status === 'exported' ? 'approved' : c.status })
+      .where(eq(schema.card.id, c.id));
+  }
   revalidatePath('/', 'layout');
   return { changed: ok.length };
 }

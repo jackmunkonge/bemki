@@ -119,7 +119,7 @@ export async function ankiConnectNotes(input: { courses: CourseCode[]; includeEx
   });
 }
 
-/** Records the cards Anki accepted, with their Anki note IDs, so the next send updates them. */
+/** Records the cards Anki accepted, with their Anki note IDs, so the next send updates them. Cards never approved are ignored. */
 export async function markSentToAnki(sent: { id: string; noteId: number }[]) {
   const user = await actionStudent();
   const list = z.array(z.object({ id: z.string(), noteId: z.number().int().positive() })).max(5000).parse(sent);
@@ -129,7 +129,8 @@ export async function markSentToAnki(sent: { id: string; noteId: number }[]) {
     .select({ card: schema.card, courseCode: schema.course.code })
     .from(schema.card)
     .innerJoin(schema.course, eq(schema.course.id, schema.card.courseId))
-    .where(and(inArray(schema.card.id, list.map((s) => s.id)), inArray(schema.card.courseId, courseIds)));
+    .where(and(inArray(schema.card.id, list.map((s) => s.id)), inArray(schema.card.courseId, courseIds), inArray(schema.card.status, ['approved', 'exported'])));
+  if (rows.length === 0) return;
   await recordExport(user.id, 'ankiconnect', rows, new Map(list.map((s) => [s.id, s.noteId])));
 }
 

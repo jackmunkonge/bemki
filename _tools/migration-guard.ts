@@ -12,7 +12,8 @@ const DESTRUCTIVE: [RegExp, string][] = [
   [/\bTRUNCATE\b/i, 'TRUNCATE'],
   [/\bDELETE\s+FROM\b/i, 'DELETE FROM'],
 ];
-const ALLOW = /--\s*destructive-ok:\s*\S/i;
+// The reason must be on the marker's own line, or the SQL below it would count as one.
+const ALLOW = /--[^\S\r\n]*destructive-ok:[^\S\r\n]*\S/i;
 
 export type Finding = { file: string; statement: string; kind: string };
 

@@ -2,7 +2,7 @@
 
 - **Rules every change must keep:** [_shared/rules.md](_shared/rules.md). Read before any change.
 - **Before changing a data type or flow:** read its note in [map/](map/README.md). [map/impact.md](map/impact.md) lists, for each file, the notes to read first.
-- **Repeated work (Anki export changes, migrations):** follow the numbered steps in [workflows/](workflows/README.md).
+- **Repeated work (Anki export changes, migrations, fixes from feedback):** follow the numbered steps in [workflows/](workflows/README.md).
 - **Why things are built the way they are:** [decisions/](decisions/). New decisions start from [_templates/decision.md](_templates/decision.md).
 - **Any UI work (Figma mockups or code):** read [_shared/design.md](_shared/design.md) first. Load the `unslop` skill, build in Mantine style with the Bemki tokens, and design one screen at a time at 375, 834 and 1440.
 - **Brand assets:** [assets/](assets/). The logo is `assets/logo.svg`; `npm run icons` regenerates the PWA icons from it.
@@ -28,11 +28,14 @@
 | Strings (EN and PT) | `src/lib/i18n/en.ts` defines the keys, `pt.ts` must match |
 | Theme and tokens | `src/theme/` |
 | Map, workflows and their checks | `map/`, `workflows/`, `_tools/` (including the migration guard) |
+| Unit and API tests | next to the file they cover: `*.test.ts` (no database) and `*.api.test.ts` (local Postgres); shared helpers in `src/test/` |
 | End-to-end tests | `e2e/`, `playwright.config.ts` |
 
 ## Checks before you finish
 
-`npm run lint` (types), `npm test`, `npm run check:locales`, `npm run check:links`, `npm run check:impact`, `npm run check:migrations`, and `npm run build`. CI runs all of them on every PR, plus `npm run db:check` and a replay of new migrations on seeded data. If you changed a note in `map/`, run `npm run map:impact` first.
+`npm run lint` (types), `npm test`, `npm run test:api`, `npm run check:locales`, `npm run check:links`, `npm run check:impact`, `npm run check:migrations`, and `npm run build`. CI runs all of them on every PR, plus `npm run db:check` and a replay of new migrations on seeded data. If you changed a note in `map/`, run `npm run map:impact` first.
+
+The API tests (`npm run test:api`) call the real server actions and routes. They need a Postgres on localhost, and create, migrate and empty their own `bemki_test` database (or `TEST_DATABASE_URL`, which must be local and end in `_test`).
 
 The Playwright e2e suite (`e2e/`, `npm run e2e`) runs in CI only on merges to `main`. Locally it needs a Postgres on localhost: it migrates and re-seeds `bemki_e2e` (or `E2E_DATABASE_URL`, which must be local) and starts its own dev server on port 3100, so it never touches Neon. Run it when you change a flow it covers.
 
