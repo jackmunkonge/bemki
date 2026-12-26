@@ -54,6 +54,17 @@ export async function actionTeacher(): Promise<User> {
   return user;
 }
 
+/** Teachers and admins set, edit and delete homework; other students only work on it. */
+export function canManageHomework(user: Pick<User, 'role' | 'isAdmin'>) {
+  return user.role === 'teacher' || user.isAdmin;
+}
+
+export async function actionHomeworkManager(): Promise<User> {
+  const user = await actionUser();
+  if (!canManageHomework(user)) throw new Error('Teachers and admins only');
+  return user;
+}
+
 export async function actionAdmin(): Promise<User> {
   const user = await actionUser();
   if (!user.isAdmin) throw new Error('Admins only');

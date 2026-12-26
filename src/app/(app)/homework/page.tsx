@@ -9,7 +9,7 @@ import { addDays, todayISO } from '@/lib/dates';
 import { timeZone } from '@/lib/time-zone';
 import { getI18n } from '@/lib/i18n/server';
 import type { MessageKey } from '@/lib/i18n/core';
-import { requireUser, userCourses } from '@/lib/session';
+import { canManageHomework, requireUser, userCourses } from '@/lib/session';
 
 export const metadata = { title: 'Homework' };
 
@@ -54,7 +54,7 @@ export default async function HomeworkPage() {
       <PageHeader
         title={t('homework.title')}
         subtitle={teacher ? t('homework.teacherSubtitle') : dueThisWeek ? t('homework.subtitle', { count: dueThisWeek }) : t('homework.subtitleClear')}
-        action={<NewHomeworkButton courses={courses.map(({ id, code }) => ({ id, code }))} defaultDue={addDays(today, 7)} />}
+        action={canManageHomework(user) && <NewHomeworkButton courses={courses.map(({ id, code }) => ({ id, code }))} defaultDue={addDays(today, 7)} />}
       />
       {open.length + done.length === 0 ? (
         <Paper>

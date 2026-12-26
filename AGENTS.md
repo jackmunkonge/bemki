@@ -13,7 +13,7 @@
 |---|---|
 | Data model | `src/db/schema.ts`; migrations in `drizzle/`, made and applied with the [database-migration](workflows/database-migration/README.md) workflow |
 | Auth, invites, reset links | `src/lib/auth.ts`, `src/app/actions/auth.ts`, `src/lib/services/accounts.ts` |
-| Sessions and access checks | `src/lib/session.ts` (every server action starts with `actionUser` / `actionStudent` / `actionTeacher` / `actionAdmin`) |
+| Sessions and access checks | `src/lib/session.ts` (every server action starts with `actionUser` / `actionStudent` / `actionTeacher` / `actionHomeworkManager` / `actionAdmin`) |
 | Teacher Studio, bulk paste | `src/components/lessons/Studio.tsx`, `src/app/actions/lessons.ts`, parser in `src/lib/paste/parser.ts` |
 | Entry → suggested card | `src/lib/services/cards.ts`, field mapping in `src/lib/anki/cards.ts` |
 | Capture and reading batches | `src/app/actions/capture.ts`, `src/lib/batch/format.ts`, `src/lib/services/batches.ts` |
