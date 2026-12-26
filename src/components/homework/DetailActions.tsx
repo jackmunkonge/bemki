@@ -12,12 +12,13 @@ import { MAX_ATTACHMENT, uploadAttachments } from './upload';
 
 type Hw = { id: string; courseId: string; title: string; instructions: string; dueDate: string; status: 'not_started' | 'in_progress' | 'done' };
 
-export function DetailActions({ hw, isStudent, courses }: { hw: Hw; isStudent: boolean; courses: { id: string; code: CourseCode }[] }) {
+export function DetailActions({ hw, isStudent, canManage, courses }: { hw: Hw; isStudent: boolean; canManage: boolean; courses: { id: string; code: CourseCode }[] }) {
   const { t } = useI18n();
   const router = useRouter();
   const [editOpen, setEditOpen] = useState(false);
   const [handInOpen, setHandInOpen] = useState(false);
   const [pending, start] = useTransition();
+  const canReopen = isStudent && hw.status === 'done';
 
   return (
     <Group gap={8}>
@@ -42,43 +43,47 @@ export function DetailActions({ hw, isStudent, courses }: { hw: Hw; isStudent: b
           {t('homework.handIn')}
         </Button>
       )}
-      <Menu position="bottom-end" shadow="md">
-        <Menu.Target>
-          <ActionIcon variant="default" aria-label={t('common.edit')} loading={pending}>
-            <Ellipsis size={16} strokeWidth={1.5} />
-          </ActionIcon>
-        </Menu.Target>
-        <Menu.Dropdown>
-          <Menu.Item onClick={() => setEditOpen(true)}>{t('common.edit')}</Menu.Item>
-          {isStudent && hw.status === 'done' && (
-            <Menu.Item
-              onClick={() =>
-                start(async () => {
-                  await setHomeworkStatus(hw.id, 'in_progress');
-                  router.refresh();
-                })
-              }
-            >
-              {t('status.in_progress')}
-            </Menu.Item>
-          )}
-          <Menu.Divider />
-          <Menu.Item
-            c="var(--bemki-error)"
-            onClick={() =>
-              confirm(t('common.confirmDelete')) &&
-              start(async () => {
-                await deleteHomework(hw.id);
-                notifications.show({ message: t('homework.deleted') });
-                router.push('/homework');
-              })
-            }
-          >
-            {t('common.delete')}
-          </Menu.Item>
-        </Menu.Dropdown>
-      </Menu>
-      {editOpen && <HomeworkModal opened onClose={() => setEditOpen(false)} courses={courses} defaultDue={hw.dueDate} existing={hw} />}
+      {(canManage || canReopen) && (
+        <Menu position="bottom-end" shadow="md">
+          <Menu.Target>
+            <ActionIcon variant="default" aria-label={canManage ? t('common.edit') : t('homework.status')} loading={pending}>
+              <Ellipsis size={16} strokeWidth={1.5} />
+            </ActionIcon>
+          </Menu.Target>
+          <Menu.Dropdown>
+            {canManage && <Menu.Item onClick={() => setEditOpen(true)}>{t('common.edit')}</Menu.Item>}
+            {canReopen && (
+              <Menu.Item
+                onClick={() =>
+                  start(async () => {
+                    await setHomeworkStatus(hw.id, 'in_progress');
+                    router.refresh();
+                  })
+                }
+              >
+                {t('status.in_progress')}
+              </Menu.Item>
+            )}
+            {canManage && <Menu.Divider />}
+            {canManage && (
+              <Menu.Item
+                c="var(--bemki-error)"
+                onClick={() =>
+                  confirm(t('common.confirmDelete')) &&
+                  start(async () => {
+                    await deleteHomework(hw.id);
+                    notifications.show({ message: t('homework.deleted') });
+                    router.push('/homework');
+                  })
+                }
+              >
+                {t('common.delete')}
+              </Menu.Item>
+            )}
+          </Menu.Dropdown>
+        </Menu>
+      )}
+      {canManage && editOpen && <HomeworkModal opened onClose={() => setEditOpen(false)} courses={courses} defaultDue={hw.dueDate} existing={hw} />}
       <HandInModal hwId={hw.id} opened={handInOpen} onClose={() => setHandInOpen(false)} />
     </Group>
   );

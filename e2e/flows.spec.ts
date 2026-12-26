@@ -45,3 +45,17 @@ test('lesson and homework detail pages open', async ({ page }) => {
     await expectPageOk(page, href!);
   }
 });
+
+test('admin turns admin features off and back on', async ({ page }) => {
+  await signIn(page, THEO);
+  await page.goto('/settings');
+  await expect(page.getByText('Courses and invites')).toBeVisible();
+  await page.getByRole('button', { name: 'Turn off admin features' }).click();
+  await expect(page.getByRole('button', { name: 'Turn on admin features' })).toBeVisible();
+  await expect(page.getByText('Courses and invites')).toHaveCount(0);
+  await page.goto('/feedback');
+  await expect(page).not.toHaveURL(/feedback/);
+  await page.goto('/settings');
+  await page.getByRole('button', { name: 'Turn on admin features' }).click();
+  await expect(page.getByText('Courses and invites')).toBeVisible();
+});

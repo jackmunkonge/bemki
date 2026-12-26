@@ -1,7 +1,7 @@
 import { beforeEach, expect, it } from 'vitest';
 import { db, schema } from '@/db';
 import { MAX_UPLOAD_BYTES, storage } from '@/lib/storage';
-import { makeWorld, notificationsFor, putFile, signInAs } from '@/test/fixtures';
+import { makeUser, makeWorld, notificationsFor, putFile, signInAs } from '@/test/fixtures';
 import { confirmAttachments, deleteAttachment, deleteHomework, handIn, requestAttachmentUpload, saveHomework, setHomeworkStatus } from './homework';
 
 let w: Awaited<ReturnType<typeof makeWorld>>;
@@ -9,6 +9,13 @@ let id: string;
 const input = () => ({ courseId: w.pt.id, title: 'Write a diary', instructions: 'Ten lines', dueDate: '2025-12-30' });
 const homework = () => db.select().from(schema.homework);
 const attachments = () => db.select().from(schema.homeworkAttachment);
+
+/** A student in the Portuguese course who isn't an admin (`w.student` is one). */
+async function plainStudent() {
+  const student = await makeUser('ana', { role: 'student' });
+  await db.insert(schema.courseMembership).values({ courseId: w.pt.id, userId: student.id, role: 'student' });
+  return student;
+}
 
 beforeEach(async () => {
   w = await makeWorld();
@@ -70,6 +77,52 @@ it('refuses files over the cap, whatever size the browser claimed', async () => 
   await confirmAttachments(id, 'brief', null, [{ key: 'homework/huge.pdf', filename: 'huge.pdf', contentType: '' }]);
   expect(await attachments()).toHaveLength(0);
   expect(await storage().head('homework/huge.pdf')).toBeNull();
+});
+
+it('lets a student who is an admin create, edit and delete homework', async () => {
+  await signInAs(w.student);
+  const own = await saveHomework({ ...input(), courseId: w.bemba.id });
+  expect(await saveHomework({ ...input(), id: own, title: 'Changed' })).toBe(own);
+  await putFile('homework/own.pdf');
+  await confirmAttachments(own, 'brief', null, [{ key: 'homework/own.pdf', filename: 'own.pdf', contentType: '' }]);
+  const [file] = await attachments();
+  expect(file).toMatchObject({ homeworkId: own, kind: 'brief' });
+  await deleteAttachment(file.id);
+  expect(await attachments()).toHaveLength(0);
+  expect((await homework()).find((h) => h.id === own)).toMatchObject({ title: 'Changed', courseId: w.bemba.id });
+  await deleteHomework(own);
+  expect(await homework()).toMatchObject([{ id }]);
+});
+
+it('keeps other students from creating, editing or deleting homework', async () => {
+  const student = await plainStudent();
+  await putFile('homework/brief.pdf');
+  await confirmAttachments(id, 'brief', null, [{ key: 'homework/brief.pdf', filename: 'brief.pdf', contentType: '' }]);
+  const [file] = await attachments();
+  await signInAs(student);
+  for (const attempt of [
+    () => saveHomework(input()),
+    () => saveHomework({ ...input(), id, title: 'Changed' }),
+    () => deleteHomework(id),
+    () => confirmAttachments(id, 'brief', null, []),
+    () => deleteAttachment(file.id),
+  ])
+    await expect(attempt()).rejects.toThrow('Teachers and admins only');
+  expect(await homework()).toMatchObject([{ id, title: 'Write a diary' }]);
+  expect(await attachments()).toHaveLength(1);
+});
+
+it('lets the student attach files to handed-in work', async () => {
+  const student = await plainStudent();
+  await signInAs(student);
+  const submission = await handIn(id, '');
+  const { key } = await requestAttachmentUpload(id, { filename: 'mine.pdf', contentType: 'application/pdf', size: 4 });
+  await putFile(key);
+  await confirmAttachments(id, 'submission', submission, [{ key, filename: 'mine.pdf', contentType: 'application/pdf' }]);
+  const [file] = await attachments();
+  expect(file).toMatchObject({ kind: 'submission', submissionId: submission, uploadedBy: student.id });
+  await deleteAttachment(file.id);
+  expect(await attachments()).toHaveLength(0);
 });
 
 it('keeps people outside the course out of every action', async () => {

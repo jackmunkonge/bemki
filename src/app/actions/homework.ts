@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { db, schema } from '@/db';
 import { courseMembersExcept, notify } from '@/lib/services/notifications';
 import { MAX_UPLOAD_BYTES, storage, storageKey } from '@/lib/storage';
-import { actionUser, assertCourseAccess } from '@/lib/session';
+import { actionHomeworkManager, actionUser, assertCourseAccess } from '@/lib/session';
 
 const homeworkInput = z.object({
   id: z.string().optional(),
@@ -24,7 +24,7 @@ async function homeworkFor(id: string, userId: string) {
 }
 
 export async function saveHomework(input: HomeworkInput) {
-  const user = await actionUser();
+  const user = await actionHomeworkManager();
   const data = homeworkInput.parse(input);
   await assertCourseAccess(user.id, data.courseId);
   if (data.id) {
@@ -63,7 +63,7 @@ export async function handIn(id: string, note: string) {
 }
 
 export async function deleteHomework(id: string) {
-  const user = await actionUser();
+  const user = await actionHomeworkManager();
   await homeworkFor(id, user.id);
   const files = await db.select({ key: schema.homeworkAttachment.storageKey }).from(schema.homeworkAttachment).where(eq(schema.homeworkAttachment.homeworkId, id));
   await db.delete(schema.homework).where(eq(schema.homework.id, id));
@@ -85,7 +85,8 @@ export async function confirmAttachments(
   submissionId: string | null,
   files: { key: string; filename: string; contentType: string }[],
 ) {
-  const user = await actionUser();
+  // The brief's files are part of the homework, so only people who manage homework change them.
+  const user = kind === 'submission' ? await actionUser() : await actionHomeworkManager();
   await homeworkFor(homeworkId, user.id);
   for (const f of files) {
     if (!f.key.startsWith('homework/')) continue;
@@ -108,6 +109,7 @@ export async function deleteAttachment(id: string) {
   const [a] = await db.select().from(schema.homeworkAttachment).where(eq(schema.homeworkAttachment.id, id));
   if (!a) return;
   await homeworkFor(a.homeworkId, user.id);
+  if (a.kind === 'brief') await actionHomeworkManager();
   await db.delete(schema.homeworkAttachment).where(and(eq(schema.homeworkAttachment.id, id)));
   await storage().remove(a.storageKey).catch(() => undefined);
   revalidatePath(`/homework/${a.homeworkId}`);

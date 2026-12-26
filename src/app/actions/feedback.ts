@@ -21,8 +21,9 @@ function summaryOf(f: { type: 'bug' | 'feature'; happened?: string; description?
   return line.length > 80 ? `${line.slice(0, 79)}…` : line;
 }
 
+/** Admins with their admin features on. */
 async function admins(exceptId: string) {
-  const rows = await db.select({ id: schema.user.id }).from(schema.user).where(and(eq(schema.user.isAdmin, true), ne(schema.user.id, exceptId)));
+  const rows = await db.select({ id: schema.user.id }).from(schema.user).where(and(eq(schema.user.isAdmin, true), eq(schema.user.adminPaused, false), ne(schema.user.id, exceptId)));
   return rows.map((r) => r.id);
 }
 

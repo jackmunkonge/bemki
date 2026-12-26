@@ -19,5 +19,6 @@ A task the teacher sets with a due date, the student's submission, and attached 
 
 ## Rules
 
+- Only teachers and admins create, edit or delete homework and its brief files (`canManageHomework`, `actionHomeworkManager`), in courses they belong to. Other students only change its status and hand it in.
 - Attachments go straight to storage through presigned URLs, with a size cap per kind (`src/lib/storage/types.ts`).
 - `dueDate` is a calendar date, not an instant: reminders compare it with today in the viewer's time zone.

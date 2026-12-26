@@ -1,0 +1,1 @@
+ALTER TABLE "user" ADD COLUMN "admin_paused" boolean DEFAULT false NOT NULL;

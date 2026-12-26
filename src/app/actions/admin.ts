@@ -1,11 +1,20 @@
 'use server';
 import { and, eq } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
+import { z } from 'zod';
 import { db, schema } from '@/db';
 import { createResetLink, ensureOpenInvite } from '@/lib/services/accounts';
-import { actionAdmin } from '@/lib/session';
+import { actionAdmin, actionUser } from '@/lib/session';
 
 const baseUrl = () => process.env.BETTER_AUTH_URL || 'http://localhost:3000';
+
+/** Turns your own admin features off or back on. The one admin action that works while they are off. */
+export async function setAdminPaused(paused: boolean) {
+  const user = await actionUser();
+  if (!user.isAdmin && !user.adminPaused) throw new Error('Admins only');
+  await db.update(schema.user).set({ adminPaused: z.boolean().parse(paused) }).where(eq(schema.user.id, user.id));
+  revalidatePath('/', 'layout');
+}
 
 /** Removing a course's teacher reopens its invite link with a fresh token. Their account stays. */
 export async function removeTeacher(courseId: string) {

@@ -7,12 +7,18 @@ import { db, schema } from '@/db';
 import { auth } from './auth';
 import type { CourseCode, User } from '@/db/schema';
 
-/** The signed-in user's row, or null. Cached per request. */
+/**
+ * The signed-in user's row, or null. Cached per request. An admin who turned
+ * their admin features off comes back with `isAdmin` false and `adminPaused`
+ * true, so every admin check treats them as a regular user.
+ */
 export const currentUser = cache(async (): Promise<User | null> => {
   const s = await auth.api.getSession({ headers: await headers() });
   if (!s) return null;
   const [row] = await db.select().from(schema.user).where(eq(schema.user.id, s.user.id));
-  return row ?? null;
+  if (!row) return null;
+  const adminPaused = row.isAdmin && row.adminPaused;
+  return { ...row, isAdmin: row.isAdmin && !adminPaused, adminPaused };
 });
 
 /** For pages inside the app shell: signed in and onboarded. */
@@ -45,6 +51,23 @@ export async function actionUser(): Promise<User> {
 export async function actionStudent(): Promise<User> {
   const user = await actionUser();
   if (user.role !== 'student') throw new Error('Students only');
+  return user;
+}
+
+export async function actionTeacher(): Promise<User> {
+  const user = await actionUser();
+  if (user.role !== 'teacher') throw new Error('Teachers only');
+  return user;
+}
+
+/** Teachers and admins set, edit and delete homework; other students only work on it. */
+export function canManageHomework(user: Pick<User, 'role' | 'isAdmin'>) {
+  return user.role === 'teacher' || user.isAdmin;
+}
+
+export async function actionHomeworkManager(): Promise<User> {
+  const user = await actionUser();
+  if (!canManageHomework(user)) throw new Error('Teachers and admins only');
   return user;
 }
 

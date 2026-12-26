@@ -3,7 +3,9 @@ import { beforeEach, expect, it } from 'vitest';
 import { db, schema } from '@/db';
 import { findUsableResetLink, openInvite } from '@/lib/services/accounts';
 import { makeWorld, signInAs } from '@/test/fixtures';
-import { makeResetLink, removeTeacher } from './admin';
+import { currentUser } from '@/lib/session';
+import { canEditClasses } from '@/lib/services/calendar';
+import { makeResetLink, removeTeacher, setAdminPaused } from './admin';
 
 let w: Awaited<ReturnType<typeof makeWorld>>;
 beforeEach(async () => {
@@ -30,4 +32,24 @@ it('refuses everyone but admins', async () => {
   await expect(removeTeacher(w.pt.id)).rejects.toThrow('Admins only');
   await expect(makeResetLink(w.student.id)).rejects.toThrow('Admins only');
   expect(await db.select().from(schema.passwordResetLink)).toHaveLength(0);
+});
+
+it('turns every admin feature off except turning them back on', async () => {
+  await signInAs(w.student);
+  expect(await canEditClasses((await currentUser())!, w.bemba.id)).toBe(true);
+  await setAdminPaused(true);
+  expect(await currentUser()).toMatchObject({ isAdmin: false, adminPaused: true });
+  await expect(removeTeacher(w.pt.id)).rejects.toThrow('Admins only');
+  await expect(makeResetLink(w.teacher.id)).rejects.toThrow('Admins only');
+  expect(await canEditClasses((await currentUser())!, w.bemba.id)).toBe(false);
+  await setAdminPaused(false);
+  expect(await currentUser()).toMatchObject({ isAdmin: true, adminPaused: false });
+  await expect(makeResetLink(w.teacher.id)).resolves.toContain('/reset/');
+});
+
+it('does not let anyone else touch the admin switch', async () => {
+  await db.update(schema.user).set({ adminPaused: true }).where(eq(schema.user.id, w.teacher.id));
+  await signInAs(w.teacher);
+  await expect(setAdminPaused(false)).rejects.toThrow('Admins only');
+  expect(await currentUser()).toMatchObject({ isAdmin: false, adminPaused: false });
 });

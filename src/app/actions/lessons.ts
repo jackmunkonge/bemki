@@ -8,7 +8,7 @@ import type { ContentEntry } from '@/db/schema';
 import { syncCardForEntry } from '@/lib/services/cards';
 import { getOrCreateLesson } from '@/lib/services/lessons';
 import { courseMembersExcept, notify } from '@/lib/services/notifications';
-import { actionUser, assertCourseAccess, courseByCode } from '@/lib/session';
+import { actionTeacher, assertCourseAccess, courseByCode } from '@/lib/session';
 import { toCloze } from '@/lib/paste/parser';
 
 const entryInput = z.object({
@@ -19,12 +19,6 @@ const entryInput = z.object({
   example: z.string().trim().max(2000).default(''),
 });
 export type EntryInput = z.input<typeof entryInput>;
-
-async function teacher() {
-  const user = await actionUser();
-  if (user.role !== 'teacher') throw new Error('Teachers only');
-  return user;
-}
 
 async function lessonForTeacher(lessonId: string, userId: string) {
   const [lesson] = await db.select().from(schema.lesson).where(eq(schema.lesson.id, lessonId));
@@ -45,7 +39,7 @@ async function announceReady(lesson: { id: string; courseId: string; date: strin
 }
 
 export async function openLesson(date: string) {
-  const user = await teacher();
+  const user = await actionTeacher();
   const iso = z.iso.date().parse(date);
   const pt = await courseByCode('pt-br');
   await assertCourseAccess(user.id, pt.id);
@@ -54,7 +48,7 @@ export async function openLesson(date: string) {
 }
 
 export async function addEntries(lessonId: string, items: EntryInput[], status: 'draft' | 'ready') {
-  const user = await teacher();
+  const user = await actionTeacher();
   const lesson = await lessonForTeacher(lessonId, user.id);
   const parsed = z.array(entryInput).min(1).max(200).parse(items).map(normalise);
   const [{ top }] = await db.select({ top: max(schema.contentEntry.position) }).from(schema.contentEntry).where(eq(schema.contentEntry.lessonId, lessonId));
@@ -69,7 +63,7 @@ export async function addEntries(lessonId: string, items: EntryInput[], status: 
 }
 
 export async function updateEntry(id: string, input: EntryInput) {
-  const user = await teacher();
+  const user = await actionTeacher();
   const [entry] = await db.select().from(schema.contentEntry).where(eq(schema.contentEntry.id, id));
   if (!entry) throw new Error('Not found');
   await lessonForTeacher(entry.lessonId, user.id);
@@ -79,7 +73,7 @@ export async function updateEntry(id: string, input: EntryInput) {
 }
 
 export async function setEntriesStatus(lessonId: string, ids: string[] | 'all', status: 'draft' | 'ready') {
-  const user = await teacher();
+  const user = await actionTeacher();
   const lesson = await lessonForTeacher(lessonId, user.id);
   const where = and(eq(schema.contentEntry.lessonId, lessonId), ids === 'all' ? undefined : inArray(schema.contentEntry.id, ids));
   const before = await db.select().from(schema.contentEntry).where(where);
@@ -96,7 +90,7 @@ export async function setEntriesStatus(lessonId: string, ids: string[] | 'all', 
 }
 
 export async function deleteEntry(id: string) {
-  const user = await teacher();
+  const user = await actionTeacher();
   const [entry] = await db.select().from(schema.contentEntry).where(eq(schema.contentEntry.id, id));
   if (!entry) return;
   await lessonForTeacher(entry.lessonId, user.id);

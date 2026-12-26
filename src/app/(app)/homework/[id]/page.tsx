@@ -12,7 +12,7 @@ import { formatDateTime, formatShortDate, isoDateOf } from '@/lib/dates';
 import { timeZone } from '@/lib/time-zone';
 import { getI18n } from '@/lib/i18n/server';
 import { storage } from '@/lib/storage';
-import { requireUser, userCourses } from '@/lib/session';
+import { canManageHomework, requireUser, userCourses } from '@/lib/session';
 
 export const metadata = { title: 'Homework' };
 
@@ -78,7 +78,7 @@ export default async function HomeworkDetail({ params }: { params: Promise<{ id:
           </LinkAnchor>
         }
         title={hw.title}
-        action={<DetailActions hw={hw} isStudent={user.role === 'student'} courses={courses.map(({ id, code }) => ({ id, code }))} />}
+        action={<DetailActions hw={hw} isStudent={user.role === 'student'} canManage={canManageHomework(user)} courses={courses.map(({ id, code }) => ({ id, code }))} />}
       />
       <Box className="hw-grid">
         <Stack gap="var(--page-gap)">
