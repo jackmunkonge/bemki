@@ -21,9 +21,9 @@ Migrations applied
 - [x] The screens that use the changed tables load (local, `npm run e2e`)
 - [x] Existing data still looks right on `dev`
 - [x] `npm run db:check` and `npm run check:migrations` pass
-- [ ] The `migrations` CI job passes on the PR
+- [x] The `migrations` CI job passes on the PR
 
 ## Applied
 
 - [x] `dev`, on 2026-12-26
-- [ ] `main`, with the deploy of (PR)
+- [x] `main`, with the deploy of (PR)
