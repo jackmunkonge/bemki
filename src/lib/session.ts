@@ -48,6 +48,12 @@ export async function actionStudent(): Promise<User> {
   return user;
 }
 
+export async function actionTeacher(): Promise<User> {
+  const user = await actionUser();
+  if (user.role !== 'teacher') throw new Error('Teachers only');
+  return user;
+}
+
 export async function actionAdmin(): Promise<User> {
   const user = await actionUser();
   if (!user.isAdmin) throw new Error('Admins only');

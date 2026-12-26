@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { db, schema } from '@/db';
 import { makeUser, makeWorld, signInAs } from '@/test/fixtures';
 import { request } from '@/test/request';
-import { actionAdmin, actionStudent, actionUser, assertCourseAccess, currentUser, requireAdmin, requireStudent, requireUser, userCourses } from './session';
+import { actionAdmin, actionStudent, actionTeacher, actionUser, assertCourseAccess, currentUser, requireAdmin, requireStudent, requireUser, userCourses } from './session';
 
 let w: Awaited<ReturnType<typeof makeWorld>>;
 beforeEach(async () => {
@@ -40,7 +40,9 @@ describe('guards', () => {
     await signInAs(w.student);
     expect((await requireAdmin()).id).toBe(w.student.id);
     expect((await requireStudent()).id).toBe(w.student.id);
+    await expect(actionTeacher()).rejects.toThrow('Teachers only');
     await signInAs(w.teacher);
+    expect((await actionTeacher()).id).toBe(w.teacher.id);
     await expect(requireAdmin()).rejects.toMatchObject({ url: '/' });
     await expect(requireStudent()).rejects.toMatchObject({ url: '/' });
     await expect(actionAdmin()).rejects.toThrow('Admins only');
