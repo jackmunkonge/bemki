@@ -1,6 +1,6 @@
 name: CI
 
-# Pull requests: fast checks, plus each migration replayed on seeded data.
+# Pull requests: fast checks, API tests on a Postgres, plus each migration replayed on seeded data.
 # Merges to main: the same checks, then the full Playwright e2e suite.
 # Run e2e on any branch by hand from the Actions tab (Run workflow).
 on:
@@ -40,6 +40,31 @@ jobs:
         run: npm run check:migrations
       - name: Build
         run: npm run build
+
+  # Server actions, services and routes against a real Postgres (*.api.test.ts).
+  api:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: ci
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      # The run creates and migrates this database itself.
+      TEST_DATABASE_URL: postgres://ci:ci@localhost:5432/bemki_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: API tests
+        run: npm run test:api
 
   # Stands in for trying a migration on a Neon branch: main's schema and seed data,
   # then this PR's migrations on top, then a check that no table lost rows.
@@ -98,7 +123,7 @@ jobs:
 
   e2e:
     if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
-    needs: checks
+    needs: [checks, api]
     runs-on: ubuntu-latest
     services:
       postgres:

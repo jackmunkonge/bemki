@@ -20,6 +20,7 @@ With the `NEON_STORAGE_*` variables empty, files are stored in `.data/storage`.
 
 ```sh
 npm run lint && npm test && npm run check:locales && npm run check:links && npm run check:impact && npm run check:migrations && npm run build
+npm run test:api             # server actions and routes; needs a local Postgres, uses its own bemki_test database
 npm run e2e                  # Playwright; needs a local Postgres, never touches Neon
 ```
 
