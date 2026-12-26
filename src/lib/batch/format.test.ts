@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { batchJsonSchema, parseBatchResult } from './format';
+import { batchJsonSchema, batchPrompt, parseBatchResult } from './format';
 
 const valid = {
   format: 'bemki-batch-result',
@@ -32,5 +32,15 @@ describe('parseBatchResult', () => {
   });
   it('produces a JSON schema', () => {
     expect(batchJsonSchema()).toMatchObject({ type: 'object' });
+  });
+});
+
+describe('batchPrompt', () => {
+  it('names every screenshot, and its example passes the importer', () => {
+    const prompt = batchPrompt('b1', ['s1', 's2']);
+    expect(prompt).toContain('2 screenshots');
+    expect(prompt).toContain('- s1\n- s2');
+    const example = prompt.match(/```json\n([\s\S]*?)\n```/)![1];
+    expect(parseBatchResult(example)).toMatchObject({ ok: true, result: { batchId: 'b1', screenshots: [{ id: 's1' }] } });
   });
 });

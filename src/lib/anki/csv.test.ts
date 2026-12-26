@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildAnkiCsv } from './csv';
+import { ankiTags, buildAnkiCsv } from './csv';
 
 describe('buildAnkiCsv', () => {
   it('writes Anki file headers and one row per card with a stable GUID', () => {
@@ -30,5 +30,9 @@ describe('buildAnkiCsv', () => {
       { guid: 'g', noteType: 'basic', deck: 'D', front: 'a < b\nc', back: 'x', notes: '', contentType: 'grammar', courseCode: 'pt-br' },
     ]);
     expect(csv).toContain('"a &lt; b<br>c"');
+  });
+
+  it("adds the card's own tags without spaces or repeats", () => {
+    expect(ankiTags({ courseCode: 'pt-br', contentType: 'vocab', tags: ['in the kitchen', 'vocab', ' '] })).toEqual(['bemki', 'pt-br', 'vocab', 'in_the_kitchen']);
   });
 });
