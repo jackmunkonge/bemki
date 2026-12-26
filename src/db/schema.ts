@@ -40,6 +40,8 @@ export const user = pgTable('user', {
   updatedAt: updatedAt(),
   role: roleEnum('role').notNull().default('student'),
   isAdmin: boolean('is_admin').notNull().default(false),
+  /** An admin who turned their admin features off. Read it through currentUser, which then reports isAdmin as false. */
+  adminPaused: boolean('admin_paused').notNull().default(false),
   /** Null until the person picks a language; until then the browser decides. */
   locale: localeEnum('locale'),
   onboardingCompleted: boolean('onboarding_completed').notNull().default(false),

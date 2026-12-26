@@ -26,6 +26,12 @@ it('does not notify an admin about their own report', async () => {
   expect(await notificationsFor(w.student.id)).toHaveLength(0);
 });
 
+it('does not notify an admin who turned admin features off', async () => {
+  await db.update(schema.user).set({ adminPaused: true });
+  await createFeedback(bug);
+  expect(await notificationsFor(w.student.id)).toHaveLength(0);
+});
+
 it('rejects incomplete reports and ratings off the scale', async () => {
   await expect(createFeedback({ ...bug, happened: ' ' })).rejects.toThrow();
   await expect(createFeedback({ ...feature, rating: 6 })).rejects.toThrow();

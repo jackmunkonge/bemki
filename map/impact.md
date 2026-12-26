@@ -19,7 +19,7 @@ Built by `npm run map:impact` from the notes in `objects/` and `processes/`. Do 
 | `src/app/(app)/lessons/new/page.tsx` | [[lesson]] |
 | `src/app/(app)/lessons/page.tsx` | [[lesson]] |
 | `src/app/(app)/notifications/page.tsx` | [[notification]], [[notifications-flow]] |
-| `src/app/actions/admin.ts` | [[course]], [[invite]], [[password-reset]] |
+| `src/app/actions/admin.ts` | [[course]], [[invite]], [[password-reset]], [[user]] |
 | `src/app/actions/auth.ts` | [[first-run-setup]], [[invite]], [[password-reset]], [[redeem-invite]], [[user]] |
 | `src/app/actions/calendar.ts` | [[calendar-feed]], [[class-session]], [[course]] |
 | `src/app/actions/capture.ts` | [[reading-batch]], [[reading-batch-flow]], [[source-artifact]] |
@@ -112,4 +112,4 @@ Built by `npm run map:impact` from the notes in `objects/` and `processes/`. Do 
 | [[redeem-invite]] | [[invite]], [[onboarding]], [[user]] |
 | [[source-artifact]] | [[card]], [[lesson]], [[reading-batch]], [[reading-batch-flow]] |
 | [[teacher-studio]] | [[card]], [[content-entry]], [[lesson]], [[notifications-flow]] |
-| [[user]] | [[calendar-feed]], [[first-run-setup]], [[onboarding]], [[password-reset]], [[redeem-invite]] |
+| [[user]] | [[calendar-feed]], [[feedback-flow]], [[first-run-setup]], [[onboarding]], [[password-reset]], [[redeem-invite]] |

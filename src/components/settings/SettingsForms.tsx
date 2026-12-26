@@ -3,7 +3,7 @@ import { Button, CopyButton, Group, PasswordInput, SegmentedControl, Stack, Swit
 import { notifications } from '@mantine/notifications';
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
-import { makeResetLink, removeTeacher } from '@/app/actions/admin';
+import { makeResetLink, removeTeacher, setAdminPaused } from '@/app/actions/admin';
 import { setCalendarEnabled } from '@/app/actions/calendar';
 import { changePassword, updateProfile } from '@/app/actions/profile';
 import type { Locale } from '@/db/schema';
@@ -101,6 +101,28 @@ export function CopyField({ value }: { value: string }) {
           </Button>
         )}
       </CopyButton>
+    </Group>
+  );
+}
+
+export function AdminFeaturesButton({ paused }: { paused: boolean }) {
+  const { t } = useI18n();
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  return (
+    <Group>
+      <Button
+        variant="light"
+        loading={pending}
+        onClick={() =>
+          start(async () => {
+            await setAdminPaused(!paused);
+            router.refresh();
+          })
+        }
+      >
+        {paused ? t('settings.turnAdminOn') : t('settings.turnAdminOff')}
+      </Button>
     </Group>
   );
 }

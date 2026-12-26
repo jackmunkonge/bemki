@@ -1,9 +1,9 @@
 import { Badge, Box, Group, Paper, Stack, Text } from '@mantine/core';
 import { asc, eq } from 'drizzle-orm';
-import { KeyRound, School, User, Users } from 'lucide-react';
+import { KeyRound, School, ShieldCheck, User, Users } from 'lucide-react';
 import { CardHead } from '@/components/CardHead';
 import { PageHeader } from '@/components/PageHeader';
-import { CalendarSwitch, CopyField, PasswordForm, ProfileForm, RemoveTeacherButton, ResetLinkButton } from '@/components/settings/SettingsForms';
+import { AdminFeaturesButton, CalendarSwitch, CopyField, PasswordForm, ProfileForm, RemoveTeacherButton, ResetLinkButton } from '@/components/settings/SettingsForms';
 import { db, schema } from '@/db';
 import { COURSE_FLAG } from '@/lib/courses';
 import { getI18n } from '@/lib/i18n/server';
@@ -115,6 +115,18 @@ export default async function SettingsPage() {
             <PasswordForm />
           </Stack>
         </Paper>
+        {(user.isAdmin || user.adminPaused) && (
+          <Paper p={pad}>
+            <Stack gap={20}>
+              <CardHead
+                icon={<ShieldCheck size={18} strokeWidth={1.5} />}
+                title={t('settings.adminFeatures')}
+                description={user.adminPaused ? t('settings.adminOffDesc') : t('settings.adminOnDesc')}
+              />
+              <AdminFeaturesButton paused={user.adminPaused} />
+            </Stack>
+          </Paper>
+        )}
         {admin}
       </Stack>
     </>
