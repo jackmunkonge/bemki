@@ -2,7 +2,7 @@
 
 - **Rules every change must keep:** [_shared/rules.md](_shared/rules.md). Read before any change.
 - **Before changing a data type or flow:** read its note in [map/](map/README.md). [map/impact.md](map/impact.md) lists, for each file, the notes to read first.
-- **Repeated work (Anki export changes, migrations):** follow the numbered steps in [workflows/](workflows/README.md).
+- **Repeated work (Anki export changes, migrations, fixes from feedback):** follow the numbered steps in [workflows/](workflows/README.md).
 - **Why things are built the way they are:** [decisions/](decisions/). New decisions start from [_templates/decision.md](_templates/decision.md).
 - **Any UI work (Figma mockups or code):** read [_shared/design.md](_shared/design.md) first. Load the `unslop` skill, build in Mantine style with the Bemki tokens, and design one screen at a time at 375, 834 and 1440.
 - **Brand assets:** [assets/](assets/). The logo is `assets/logo.svg`; `npm run icons` regenerates the PWA icons from it.

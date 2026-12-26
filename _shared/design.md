@@ -94,7 +94,8 @@ Use two weights, Regular and SemiBold. Hierarchy comes from size and colour, not
 - **Tablet (834):** no navbar, a Burger instead. The hero spans the full width, and two half-width cards can sit side by side.
 - **Phone (375):** a single column. The page title uses Heading, and the moment moves above the text in its card.
 - **Page header:** the title is the context (on the dashboard, the date, such as "Tuesday, 23 December"), never a greeting. Under it goes one muted line saying what needs attention.
-- Lists are grouped and labelled the way the plan organises things: lessons by date, cards by status, homework by due date.
+- Lists are grouped and labelled by what they hold: lessons by date, cards by status, homework by due date.
+- Empty states are calm and helpful: one line of text and the action to take, with no illustrations.
 
 ## Copy
 
