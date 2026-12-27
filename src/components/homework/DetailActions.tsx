@@ -1,130 +1,121 @@
 'use client';
-import { ActionIcon, Button, FileInput, Group, Menu, Modal, SegmentedControl, Stack, Textarea } from '@mantine/core';
-import { notifications } from '@mantine/notifications';
-import { Check, Ellipsis, Paperclip } from 'lucide-react';
+import { Button, Group, SegmentedControl, Textarea } from '@mantine/core';
+import { Pencil, Trash2, Upload } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useState, useTransition } from 'react';
-import { deleteHomework, handIn, setHomeworkStatus } from '@/app/actions/homework';
-import type { CourseCode } from '@/db/schema';
+import { useState } from 'react';
+import { handIn, setHomeworkStatus } from '@/app/actions/homework';
+import { Sheet, SheetActions } from '@/components/Sheet';
+import { toast } from '@/components/toast';
+import type { Homework } from '@/db/schema';
 import { useI18n } from '@/lib/i18n/client';
-import { HomeworkModal } from './HomeworkForm';
-import { MAX_ATTACHMENT, uploadAttachments } from './upload';
+import { anyTooBig, FilePicker } from './FilePicker';
+import { HomeworkSheet, useDeleteHomework, type EditableHomework } from './HomeworkForm';
+import { uploadAttachments } from './upload';
 
-type Hw = { id: string; courseId: string; title: string; instructions: string; dueDate: string; status: 'not_started' | 'in_progress' | 'done' };
+const quiet = { variant: 'subtle', color: 'gray', c: 'var(--bemki-ink)' } as const;
 
-export function DetailActions({ hw, isStudent, canManage, courses }: { hw: Hw; isStudent: boolean; canManage: boolean; courses: { id: string; code: CourseCode }[] }) {
+/** Edit and Delete for whoever manages homework, Hand in for the student. */
+export function DetailActions({ hw, about, isStudent, canManage, handedIn, notifies }: { hw: EditableHomework; about?: string; isStudent: boolean; canManage: boolean; handedIn: boolean; notifies: string | null }) {
   const { t } = useI18n();
-  const router = useRouter();
-  const [editOpen, setEditOpen] = useState(false);
-  const [handInOpen, setHandInOpen] = useState(false);
-  const [pending, start] = useTransition();
-  const canReopen = isStudent && hw.status === 'done';
-
+  const [editing, setEditing] = useState(false);
+  const remove = useDeleteHomework(hw.id);
   return (
     <Group gap={8}>
-      {isStudent && hw.status !== 'done' && (
-        <SegmentedControl
-          value={hw.status}
-          styles={{ root: { background: 'var(--bemki-sunken)' } }}
-          data={[
-            { value: 'not_started', label: t('status.not_started') },
-            { value: 'in_progress', label: t('status.in_progress') },
-          ]}
-          onChange={(v) =>
-            start(async () => {
-              await setHomeworkStatus(hw.id, v as Hw['status']);
-              router.refresh();
-            })
-          }
-        />
-      )}
-      {isStudent && hw.status !== 'done' && (
-        <Button leftSection={<Check size={16} strokeWidth={1.5} />} onClick={() => setHandInOpen(true)}>
-          {t('homework.handIn')}
+      {canManage && (
+        <Button {...quiet} leftSection={<Pencil size={16} strokeWidth={1.5} />} onClick={() => setEditing(true)}>
+          {t('common.edit')}
         </Button>
       )}
-      {(canManage || canReopen) && (
-        <Menu position="bottom-end" shadow="md">
-          <Menu.Target>
-            <ActionIcon variant="default" aria-label={canManage ? t('common.edit') : t('homework.status')} loading={pending}>
-              <Ellipsis size={16} strokeWidth={1.5} />
-            </ActionIcon>
-          </Menu.Target>
-          <Menu.Dropdown>
-            {canManage && <Menu.Item onClick={() => setEditOpen(true)}>{t('common.edit')}</Menu.Item>}
-            {canReopen && (
-              <Menu.Item
-                onClick={() =>
-                  start(async () => {
-                    await setHomeworkStatus(hw.id, 'in_progress');
-                    router.refresh();
-                  })
-                }
-              >
-                {t('status.in_progress')}
-              </Menu.Item>
-            )}
-            {canManage && <Menu.Divider />}
-            {canManage && (
-              <Menu.Item
-                c="var(--bemki-error)"
-                onClick={() =>
-                  confirm(t('common.confirmDelete')) &&
-                  start(async () => {
-                    await deleteHomework(hw.id);
-                    notifications.show({ message: t('homework.deleted') });
-                    router.push('/homework');
-                  })
-                }
-              >
-                {t('common.delete')}
-              </Menu.Item>
-            )}
-          </Menu.Dropdown>
-        </Menu>
+      {canManage && !isStudent && (
+        <Button {...quiet} leftSection={<Trash2 size={16} strokeWidth={1.5} />} onClick={remove}>
+          {t('common.delete')}
+        </Button>
       )}
-      {canManage && editOpen && <HomeworkModal opened onClose={() => setEditOpen(false)} courses={courses} defaultDue={hw.dueDate} existing={hw} />}
-      <HandInModal hwId={hw.id} opened={handInOpen} onClose={() => setHandInOpen(false)} />
+      {isStudent && <HandIn hwId={hw.id} again={handedIn} notifies={notifies} />}
+      {canManage && <HomeworkSheet opened={editing} onClose={() => setEditing(false)} courses={[]} about={about} defaultDue={hw.dueDate} existing={hw} canDelete={isStudent} />}
     </Group>
   );
 }
 
-function HandInModal({ hwId, opened, onClose }: { hwId: string; opened: boolean; onClose: () => void }) {
+function HandIn({ hwId, again, notifies }: { hwId: string; again: boolean; notifies: string | null }) {
   const { t } = useI18n();
   const router = useRouter();
+  const [open, setOpen] = useState(false);
+  // Handed-in work leaves upwards; a cancelled sheet goes back down.
+  const [sent, setSent] = useState(false);
   const [note, setNote] = useState('');
   const [files, setFiles] = useState<File[]>([]);
-  const [pending, start] = useTransition();
+  const [busy, setBusy] = useState(false);
+
+  const submit = async () => {
+    setBusy(true);
+    try {
+      const submissionId = await handIn(hwId, note);
+      const uploaded = files.length ? await uploadAttachments(hwId, files, 'submission', submissionId).catch(() => 0) : 0;
+      setSent(true);
+      setOpen(false);
+      setNote('');
+      setFiles([]);
+      toast(t(uploaded < files.length ? 'homework.filesFailed' : 'homework.handedInToast'));
+      router.refresh();
+    } catch {
+      toast(t('common.somethingWrong'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
-    <Modal opened={opened} onClose={onClose} title={t('homework.handInTitle')} size="lg">
-      <Stack gap={16}>
-        <Textarea label={t('homework.handInNote')} autosize minRows={3} value={note} onChange={(e) => setNote(e.currentTarget.value)} data-autofocus />
-        <FileInput label={t('homework.handInFiles')} placeholder={t('homework.addAttachment')} multiple clearable value={files} onChange={setFiles} leftSection={<Paperclip size={16} strokeWidth={1.5} />} />
-        <Group justify="flex-end">
-          <Button variant="subtle" color="gray" onClick={onClose}>
+    <>
+      <Button
+        leftSection={<Upload size={16} strokeWidth={1.5} />}
+        onClick={() => {
+          setSent(false);
+          setOpen(true);
+        }}
+      >
+        {t(again ? 'homework.handInAgain' : 'homework.handIn')}
+      </Button>
+      <Sheet opened={open} onClose={() => setOpen(false)} lift={sent} title={t('homework.handInTitle')} description={notifies ? t('homework.notifies', { name: notifies }) : undefined}>
+        <Textarea label={t('homework.handInNote')} autosize minRows={4} maxRows={12} value={note} onChange={(e) => setNote(e.currentTarget.value)} data-autofocus />
+        <FilePicker label={t('homework.handInFiles')} files={files} onChange={setFiles} />
+        <SheetActions>
+          <Button {...quiet} onClick={() => setOpen(false)}>
             {t('common.cancel')}
           </Button>
-          <Button
-            loading={pending}
-            onClick={() =>
-              start(async () => {
-                const big = files.find((f) => f.size > MAX_ATTACHMENT);
-                if (big) {
-                  notifications.show({ message: t('homework.tooBig', { name: big.name }), color: 'red' });
-                  return;
-                }
-                const submissionId = await handIn(hwId, note);
-                if (files.length) await uploadAttachments(hwId, files, 'submission', submissionId);
-                notifications.show({ message: t('homework.handedInToast') });
-                onClose();
-                router.refresh();
-              })
-            }
-          >
+          <Button loading={busy} disabled={(!note.trim() && !files.length) || anyTooBig(files)} onClick={submit}>
             {t('homework.handIn')}
           </Button>
-        </Group>
-      </Stack>
-    </Modal>
+        </SheetActions>
+      </Sheet>
+    </>
+  );
+}
+
+type Status = Homework['status'];
+
+/** Saves as soon as it is picked, and goes back if it doesn't save. Give it the status as `key`, so a hand-in updates it. */
+export function StatusControl({ id, status }: { id: string; status: Status }) {
+  const { t } = useI18n();
+  const [value, setValue] = useState(status);
+  const pick = async (next: Status) => {
+    const was = value;
+    setValue(next);
+    try {
+      await setHomeworkStatus(id, next);
+      toast(t('homework.statusChanged'));
+    } catch {
+      setValue(was);
+      toast(t('common.notSaved'), { label: t('common.tryAgain'), onClick: () => void pick(next) });
+    }
+  };
+  return (
+    <SegmentedControl
+      fullWidth
+      value={value}
+      aria-label={t('homework.status')}
+      onChange={(v) => void pick(v as Status)}
+      data={(['not_started', 'in_progress', 'done'] as const).map((s) => ({ value: s, label: t(`status.${s}`) }))}
+    />
   );
 }

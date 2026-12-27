@@ -1,81 +1,111 @@
 'use client';
-import { Button, FileInput, Group, Modal, Select, Stack, Textarea, TextInput } from '@mantine/core';
+import { Button, Select, Textarea, TextInput } from '@mantine/core';
 import { DatePickerInput } from '@mantine/dates';
-import { notifications } from '@mantine/notifications';
-import { Calendar, Paperclip, Plus } from 'lucide-react';
+import { ChevronDown, Plus } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useState, useTransition } from 'react';
-import { saveHomework } from '@/app/actions/homework';
+import { useState } from 'react';
+import { deleteAttachment, deleteHomework, saveHomework } from '@/app/actions/homework';
+import { Sheet, SheetActions } from '@/components/Sheet';
+import { toast } from '@/components/toast';
 import type { CourseCode } from '@/db/schema';
-import { COURSE_FLAG } from '@/lib/courses';
 import { useI18n } from '@/lib/i18n/client';
-import { MAX_ATTACHMENT, uploadAttachments } from './upload';
+import { anyTooBig, FilePicker, type SavedFile } from './FilePicker';
+import classes from './homework.module.css';
+import { uploadAttachments } from './upload';
 
-type Course = { id: string; code: CourseCode };
-type Existing = { id: string; courseId: string; title: string; instructions: string; dueDate: string };
+export type HomeworkClass = { id: string; code: CourseCode };
+export type EditableHomework = { id: string; courseId: string; title: string; instructions: string; dueDate: string; files: SavedFile[] };
 
-export function HomeworkModal({ opened, onClose, courses, defaultDue, existing }: { opened: boolean; onClose: () => void; courses: Course[]; defaultDue: string; existing?: Existing }) {
+/** Deletes after asking, then goes back to the list. */
+export function useDeleteHomework(id: string) {
+  const { t } = useI18n();
+  const router = useRouter();
+  return async () => {
+    if (!confirm(t('homework.confirmDelete'))) return;
+    try {
+      await deleteHomework(id);
+      router.push('/homework');
+      toast(t('homework.deleted'));
+    } catch {
+      toast(t('common.somethingWrong'));
+    }
+  };
+}
+
+type FormProps = { opened: boolean; onClose: () => void; courses: HomeworkClass[]; about?: string; defaultDue: string; existing?: EditableHomework; canDelete?: boolean };
+
+/** New and Edit are the same panel. It is mounted fresh each time it opens, so it always starts from what is saved. */
+export function HomeworkSheet(props: FormProps) {
+  const { t } = useI18n();
+  return (
+    <Sheet opened={props.opened} onClose={props.onClose} title={t(props.existing ? 'homework.edit' : 'homework.new')} description={props.about}>
+      <Form {...props} />
+    </Sheet>
+  );
+}
+
+function Form({ onClose, courses, defaultDue, existing, canDelete }: FormProps) {
   const { t } = useI18n();
   const router = useRouter();
   const [v, setV] = useState({ courseId: existing?.courseId ?? courses[0]?.id ?? '', title: existing?.title ?? '', instructions: existing?.instructions ?? '', dueDate: existing?.dueDate ?? defaultDue });
   const [files, setFiles] = useState<File[]>([]);
-  const [pending, start] = useTransition();
+  const [removed, setRemoved] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  const remove = useDeleteHomework(existing?.id ?? '');
 
-  const submit = () =>
-    start(async () => {
-      const big = files.find((f) => f.size > MAX_ATTACHMENT);
-      if (big) {
-        notifications.show({ message: t('homework.tooBig', { name: big.name }), color: 'red' });
-        return;
-      }
-      try {
-        const id = await saveHomework({ ...v, id: existing?.id });
-        if (files.length) await uploadAttachments(id, files, 'brief');
-        onClose();
-        if (existing) router.refresh();
-        else router.push(`/homework/${id}`);
-      } catch {
-        notifications.show({ message: t('common.somethingWrong'), color: 'red' });
-      }
-    });
+  const submit = async () => {
+    setBusy(true);
+    try {
+      const id = await saveHomework({ ...v, id: existing?.id });
+      const uploaded = files.length ? await uploadAttachments(id, files, 'brief').catch(() => 0) : 0;
+      for (const f of removed) await deleteAttachment(f);
+      onClose();
+      if (existing) router.refresh();
+      else router.push(`/homework/${id}`);
+      if (uploaded < files.length) toast(t('homework.filesFailed'));
+      else if (existing) toast(t('common.saved'));
+    } catch {
+      toast(t('common.somethingWrong'));
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
-    <Modal opened={opened} onClose={onClose} title={existing ? t('homework.edit') : t('homework.new')} size="lg">
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          submit();
-        }}
-      >
-        <Stack gap={16}>
-          {courses.length > 1 && !existing && (
-            <Select
-              label={t('homework.course')}
-              data={courses.map((c) => ({ value: c.id, label: `${COURSE_FLAG[c.code]} ${t(`courses.${c.code}`)}` }))}
-              value={v.courseId}
-              allowDeselect={false}
-              onChange={(x) => x && setV({ ...v, courseId: x })}
-            />
-          )}
-          <TextInput label={t('homework.titleLabel')} required value={v.title} onChange={(e) => setV({ ...v, title: e.currentTarget.value })} data-autofocus />
-          <Textarea label={t('homework.instructions')} autosize minRows={3} maxRows={10} value={v.instructions} onChange={(e) => setV({ ...v, instructions: e.currentTarget.value })} />
-          <DatePickerInput label={t('homework.dueLabel')} required value={v.dueDate} onChange={(d) => d && setV({ ...v, dueDate: d })} valueFormat="ddd D MMM YYYY" leftSection={<Calendar size={16} strokeWidth={1.5} />} maw={260} />
-          <FileInput label={t('homework.attachments')} placeholder={t('homework.addAttachment')} multiple clearable value={files} onChange={setFiles} leftSection={<Paperclip size={16} strokeWidth={1.5} />} />
-          <Group justify="flex-end">
-            <Button variant="subtle" color="gray" onClick={onClose}>
-              {t('common.cancel')}
-            </Button>
-            <Button type="submit" loading={pending} disabled={!v.title.trim() || !v.courseId}>
-              {existing ? t('common.save') : t('homework.new')}
-            </Button>
-          </Group>
-        </Stack>
-      </form>
-    </Modal>
+    <form
+      className={classes.form}
+      onSubmit={(e) => {
+        e.preventDefault();
+        void submit();
+      }}
+    >
+      {courses.length > 1 && !existing && (
+        <Select label={t('settings.courses')} data={courses.map((c) => ({ value: c.id, label: t(`courses.${c.code}`) }))} value={v.courseId} allowDeselect={false} onChange={(x) => x && setV({ ...v, courseId: x })} />
+      )}
+      <TextInput label={t('homework.titleLabel')} value={v.title} maxLength={300} onChange={(e) => setV({ ...v, title: e.currentTarget.value })} data-autofocus />
+      <Textarea label={t('homework.instructions')} autosize minRows={3} maxRows={10} value={v.instructions} onChange={(e) => setV({ ...v, instructions: e.currentTarget.value })} />
+      <DatePickerInput label={t('homework.dueLabel')} value={v.dueDate} onChange={(d) => d && setV({ ...v, dueDate: d })} valueFormat="ddd D MMM" rightSection={<ChevronDown size={16} strokeWidth={1.5} />} rightSectionPointerEvents="none" />
+      <FilePicker files={files} onChange={setFiles} saved={existing?.files.filter((f) => !removed.includes(f.id))} onRemoveSaved={(id) => setRemoved([...removed, id])} />
+      {existing && canDelete && (
+        <div>
+          <Button variant="subtle" color="gray" c="var(--bemki-error)" ml={-16} onClick={remove}>
+            {t('homework.deleteThis')}
+          </Button>
+        </div>
+      )}
+      <SheetActions>
+        <Button variant="subtle" color="gray" c="var(--bemki-ink)" onClick={onClose}>
+          {t('common.cancel')}
+        </Button>
+        <Button type="submit" loading={busy} disabled={!v.title.trim() || !v.courseId || anyTooBig(files)}>
+          {t(existing ? 'common.save' : 'homework.add')}
+        </Button>
+      </SheetActions>
+    </form>
   );
 }
 
-export function NewHomeworkButton({ courses, defaultDue }: { courses: Course[]; defaultDue: string }) {
+export function NewHomeworkButton({ courses, about, defaultDue }: { courses: HomeworkClass[]; about?: string; defaultDue: string }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   return (
@@ -83,7 +113,7 @@ export function NewHomeworkButton({ courses, defaultDue }: { courses: Course[]; 
       <Button leftSection={<Plus size={16} strokeWidth={1.5} />} onClick={() => setOpen(true)}>
         {t('homework.new')}
       </Button>
-      {open && <HomeworkModal opened onClose={() => setOpen(false)} courses={courses} defaultDue={defaultDue} />}
+      <HomeworkSheet opened={open} onClose={() => setOpen(false)} courses={courses} about={about} defaultDue={defaultDue} />
     </>
   );
 }
