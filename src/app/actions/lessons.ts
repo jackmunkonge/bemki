@@ -7,7 +7,7 @@ import { db, schema } from '@/db';
 import type { ContentEntry } from '@/db/schema';
 import { syncCardForEntry } from '@/lib/services/cards';
 import { getOrCreateLesson } from '@/lib/services/lessons';
-import { courseMembersExcept, notify } from '@/lib/services/notifications';
+import { courseMembersExcept, notify, takeBack } from '@/lib/services/notifications';
 import { actionTeacher, assertCourseAccess, courseByCode } from '@/lib/session';
 import { toCloze } from '@/lib/paste/parser';
 
@@ -58,7 +58,7 @@ export async function addEntries(lessonId: string, items: EntryInput[], status: 
     .returning();
   for (const r of rows) await syncCardForEntry(r);
   if (status === 'ready') await announceReady(lesson, user, rows.length);
-  revalidatePath(`/lessons/${lessonId}`);
+  revalidatePath('/', 'layout');
   return rows.length;
 }
 
@@ -69,7 +69,7 @@ export async function updateEntry(id: string, input: EntryInput) {
   await lessonForTeacher(entry.lessonId, user.id);
   const [updated] = await db.update(schema.contentEntry).set(normalise(entryInput.parse(input))).where(eq(schema.contentEntry.id, id)).returning();
   await syncCardForEntry(updated);
-  revalidatePath(`/lessons/${entry.lessonId}`);
+  revalidatePath('/', 'layout');
 }
 
 export async function setEntriesStatus(lessonId: string, ids: string[] | 'all', status: 'draft' | 'ready') {
@@ -78,7 +78,7 @@ export async function setEntriesStatus(lessonId: string, ids: string[] | 'all', 
   const where = and(eq(schema.contentEntry.lessonId, lessonId), ids === 'all' ? undefined : inArray(schema.contentEntry.id, ids));
   const before = await db.select().from(schema.contentEntry).where(where);
   const changing = before.filter((e) => e.status !== status);
-  if (!changing.length) return;
+  if (!changing.length) return [];
   const updated: ContentEntry[] = await db
     .update(schema.contentEntry)
     .set({ status })
@@ -86,7 +86,33 @@ export async function setEntriesStatus(lessonId: string, ids: string[] | 'all', 
     .returning();
   for (const e of updated) await syncCardForEntry(e);
   if (status === 'ready') await announceReady(lesson, user, updated.length);
-  revalidatePath(`/lessons/${lessonId}`);
+  revalidatePath('/', 'layout');
+  return updated.map((e) => e.id);
+}
+
+/**
+ * Undo for Mark ready: the items are drafts again and their waiting cards go.
+ * An item whose card the student has already approved stays ready.
+ */
+export async function undoReady(lessonId: string, entryIds: string[]) {
+  const user = await actionTeacher();
+  const lesson = await lessonForTeacher(lessonId, user.id);
+  const list = z.array(z.string()).min(1).max(1000).parse(entryIds);
+  const mine = await db
+    .select({ id: schema.contentEntry.id })
+    .from(schema.contentEntry)
+    .where(and(eq(schema.contentEntry.lessonId, lessonId), eq(schema.contentEntry.status, 'ready'), inArray(schema.contentEntry.id, list)));
+  if (!mine.length) return { restored: 0 };
+  // Deleting only waiting cards settles it when the student approves at the same moment.
+  const gone = await db
+    .delete(schema.card)
+    .where(and(inArray(schema.card.contentEntryId, mine.map((e) => e.id)), eq(schema.card.status, 'suggested')))
+    .returning({ entryId: schema.card.contentEntryId });
+  const back = gone.map((g) => g.entryId!);
+  if (back.length) await db.update(schema.contentEntry).set({ status: 'draft' }).where(inArray(schema.contentEntry.id, back));
+  await takeBack(`lesson:${lesson.id}`, back.length);
+  revalidatePath('/', 'layout');
+  return { restored: back.length };
 }
 
 export async function deleteEntry(id: string) {
@@ -97,5 +123,5 @@ export async function deleteEntry(id: string) {
   // A card still waiting in the inbox goes with it; an approved card is the student's to keep.
   await db.delete(schema.card).where(and(eq(schema.card.contentEntryId, id), eq(schema.card.status, 'suggested')));
   await db.delete(schema.contentEntry).where(eq(schema.contentEntry.id, id));
-  revalidatePath(`/lessons/${entry.lessonId}`);
+  revalidatePath('/', 'layout');
 }

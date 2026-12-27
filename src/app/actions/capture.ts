@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { db, schema } from '@/db';
 import { BATCH_FORMAT_VERSION, batchJsonSchema, batchPrompt, MAX_BATCH_SIZE, parseBatchResult } from '@/lib/batch/format';
 import { getOrCreateLesson } from '@/lib/services/lessons';
-import { importBatchResult, type ImportSummary } from '@/lib/services/batches';
+import { importBatchResult, previewBatchResult, type ImportPreview, type ImportSummary } from '@/lib/services/batches';
 import { MAX_UPLOAD_BYTES, storage, storageKey } from '@/lib/storage';
 import { actionStudent, courseByCode } from '@/lib/session';
 
@@ -93,15 +93,27 @@ export async function createReadingBatch(): Promise<BatchDownload | null> {
   };
 }
 
-export type ImportOutcome =
-  | { ok: true; summary: ImportSummary }
-  | { ok: false; error: 'not_json' | 'wrong_format' | 'unknown_version' | 'invalid'; detail?: string; version?: string };
+export type ImportProblem = { ok: false; error: 'not_json' | 'wrong_format' | 'unknown_version' | 'invalid'; detail?: string; version?: string };
+export type ImportOutcome = { ok: true; summary: ImportSummary } | ImportProblem;
+
+function readResult(raw: string) {
+  if (raw.length > 5_000_000) return { ok: false as const, error: 'invalid' as const, detail: 'file too large' };
+  const parsed = parseBatchResult(raw);
+  return parsed.ok ? parsed : { ok: false as const, error: parsed.error, detail: parsed.detail, version: String(parsed.version ?? '') };
+}
+
+/** Checks a results file and says what importing it would do. Saves nothing. */
+export async function checkReadingResults(raw: string): Promise<{ ok: true; preview: ImportPreview; version: number } | ImportProblem> {
+  await actionStudent();
+  const parsed = readResult(raw);
+  if (!parsed.ok) return parsed;
+  return { ok: true, preview: await previewBatchResult(parsed.result), version: BATCH_FORMAT_VERSION };
+}
 
 export async function importReadingResults(raw: string): Promise<ImportOutcome> {
   const user = await actionStudent();
-  if (raw.length > 5_000_000) return { ok: false, error: 'invalid', detail: 'file too large' };
-  const parsed = parseBatchResult(raw);
-  if (!parsed.ok) return { ok: false, error: parsed.error, detail: parsed.detail, version: String(parsed.version ?? '') };
+  const parsed = readResult(raw);
+  if (!parsed.ok) return parsed;
   const summary = await importBatchResult(parsed.result, user.id);
   revalidatePath('/', 'layout');
   return { ok: true, summary };

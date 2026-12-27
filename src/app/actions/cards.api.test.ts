@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { cardById, makeCard, makeWorld, signInAs } from '@/test/fixtures';
-import { addTagsToCards, approveCards, deleteCards, mergeCards, setCardsDeck, setCardsNoteType, updateCard, type CardEdit } from './cards';
+import { addTagsToCards, approveCards, deleteCards, mergeCards, setCardsDeck, setCardsNoteType, unapproveCards, updateCard, type CardEdit } from './cards';
 
 let w: Awaited<ReturnType<typeof makeWorld>>;
 beforeEach(async () => {
@@ -17,6 +17,7 @@ describe('access', () => {
     await expect(approveCards([card.id])).rejects.toThrow('Students only');
     await expect(updateCard(card.id, edit)).rejects.toThrow('Students only');
     await expect(deleteCards([card.id])).rejects.toThrow('Students only');
+    await expect(unapproveCards([card.id])).rejects.toThrow('Students only');
     expect(await cardById(card.id)).toEqual(card);
   });
 });
@@ -64,6 +65,22 @@ describe('approveCards', () => {
     const card = await makeCard(w.pt.id, { status: 'exported' });
     expect(await approveCards([card.id])).toEqual({ approved: 0, skipped: 0 });
     expect((await cardById(card.id))?.status).toBe('exported');
+  });
+});
+
+describe('unapproveCards', () => {
+  it('puts approved cards back in the inbox', async () => {
+    const card = await makeCard(w.pt.id);
+    await approveCards([card.id]);
+    expect(await unapproveCards([card.id])).toEqual({ restored: 1 });
+    expect(await cardById(card.id)).toMatchObject({ status: 'suggested', approvedAt: null, guid: card.guid });
+  });
+
+  it('leaves cards that have been in an export alone, even when approved again', async () => {
+    const exported = await makeCard(w.pt.id, { status: 'exported', exportedAt: new Date() });
+    const edited = await makeCard(w.pt.id, { status: 'approved', exportedAt: new Date() });
+    expect(await unapproveCards([exported.id, edited.id])).toEqual({ restored: 0 });
+    expect((await cardById(edited.id))?.status).toBe('approved');
   });
 });
 

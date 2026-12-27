@@ -33,6 +33,17 @@ export async function notify(userIds: string[], kind: Kind, data: Record<string,
   }
 }
 
+/** Lowers the count of a group's unread notifications after an undo, and removes those left with nothing to say. */
+export async function takeBack(groupKey: string, count: number) {
+  if (count <= 0) return;
+  const unread = await db.select().from(schema.notification).where(and(eq(schema.notification.groupKey, groupKey), isNull(schema.notification.readAt)));
+  for (const n of unread) {
+    const left = Number(n.data.count ?? 0) - count;
+    if (left > 0) await db.update(schema.notification).set({ data: { ...n.data, count: left } }).where(eq(schema.notification.id, n.id));
+    else await db.delete(schema.notification).where(eq(schema.notification.id, n.id));
+  }
+}
+
 /** Like notify, but only once ever per groupKey (read or not), for reminders worked out on page load. */
 export async function notifyOnce(userId: string, kind: Kind, data: Record<string, string | number>, href: string, groupKey: string) {
   const [existing] = await db
