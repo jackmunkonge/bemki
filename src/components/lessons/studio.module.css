@@ -1,0 +1,214 @@
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+/* Items beside the form from desktop. On tablet the form comes first, on phone it is a sheet. */
+.studio {
+  display: grid;
+  gap: var(--page-gap);
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+.groups {
+  display: flex;
+  flex-direction: column;
+  gap: var(--page-gap);
+  min-width: 0;
+}
+.formCard {
+  padding: 24px;
+}
+.formCard > form {
+  margin-top: 20px;
+}
+@media (max-width: 47.99em) {
+  .allReady {
+    order: 1;
+    margin-left: -16px;
+  }
+}
+@media (min-width: 62em) {
+  .studio {
+    grid-template-columns: minmax(0, 1fr) minmax(320px, 39%);
+  }
+  .formCard {
+    grid-column: 2;
+    grid-row: 1;
+    position: sticky;
+    top: 92px;
+  }
+  .groups {
+    grid-column: 1;
+    grid-row: 1;
+  }
+}
+
+/* The form */
+.form,
+.fields {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.preview {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 0;
+  border-radius: 12px;
+  background: var(--bemki-sunken);
+  overflow: hidden;
+}
+.preview .pile {
+  --card-w: 250px;
+  --card-h: 154px;
+  height: calc(var(--card-h) + 35px);
+}
+.preview .pile [class*='front'] {
+  font-size: 18px;
+}
+/* A new item lifts off the pile towards its group */
+.sent {
+  z-index: 4;
+  opacity: 0;
+  animation: sent var(--bemki-spring-time) var(--bemki-ease);
+}
+@keyframes sent {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: translate(-60%, -12px) rotate(-4deg);
+  }
+}
+.submit {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+/* An item */
+.row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 -12px;
+  padding: 0 12px;
+  border-radius: 8px;
+  transition: background-color 150ms ease-out;
+}
+.row:hover {
+  background: var(--bemki-paper);
+}
+.row[data-active] {
+  background: var(--bemki-accent-soft);
+}
+.row + .row::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 12px;
+  left: 12px;
+  height: 1px;
+  background: var(--bemki-line);
+}
+.open {
+  flex: 1;
+  min-width: 0;
+  padding: 12px 0;
+  overflow-wrap: anywhere;
+}
+.badge {
+  flex-shrink: 0;
+  transition: opacity 150ms ease-out;
+}
+.badge[data-gone] {
+  opacity: 0;
+}
+
+/* Bulk paste */
+.paste {
+  display: grid;
+  gap: 20px;
+}
+.lines {
+  min-height: 160px;
+}
+.found {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.foundRows {
+  margin: 0;
+  padding: 4px 12px;
+  border-radius: 12px;
+  background: var(--bemki-sunken);
+  list-style: none;
+}
+.foundRows li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+  font-size: 14px;
+  line-height: 20px;
+}
+.foundRows li + li {
+  border-top: 1px solid var(--bemki-line);
+}
+.foundRows li > span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.foundRows b,
+.foundRows span > span {
+  display: block;
+}
+.foundRows b {
+  font-weight: 600;
+}
+.foundRows span > span {
+  color: var(--bemki-ink-muted);
+}
+.foundRows small {
+  flex-shrink: 0;
+  font-size: 12px;
+  line-height: 16px;
+}
+.unread {
+  display: flex;
+  gap: 8px;
+  color: var(--bemki-error);
+  font-size: 14px;
+  line-height: 20px;
+}
+.unread svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+@media (max-width: 47.99em) {
+  .foundRows li:nth-child(n + 4) {
+    display: none;
+  }
+}
+@media (min-width: 48em) {
+  .paste {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 24px;
+  }
+  .lines {
+    min-height: 250px;
+  }
+  .foundRows {
+    max-height: 300px;
+    overflow: auto;
+  }
+}

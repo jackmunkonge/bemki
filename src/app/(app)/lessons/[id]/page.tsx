@@ -1,26 +1,32 @@
-import { Badge, Box, Group, Paper, SimpleGrid, Stack, Text } from '@mantine/core';
+import { Badge, Paper, Stack, Text } from '@mantine/core';
 import { and, asc, eq, ne } from 'drizzle-orm';
-import { ArrowLeft, ArrowRight } from 'lucide-react';
+import { Inbox } from 'lucide-react';
 import { notFound } from 'next/navigation';
-import { CourseFlag } from '@/components/CourseFlag';
+import { SwitchToClass } from '@/components/ClassSwitcher';
+import { EmptyState } from '@/components/EmptyState';
 import { lessonMetaLine } from '@/components/lessonMeta';
-import { Studio, StudioActions } from '@/components/lessons/Studio';
-import { LinkAnchor, LinkButton } from '@/components/links';
+import { LessonSlides } from '@/components/lessons/LessonSlides';
+import { Studio } from '@/components/lessons/Studio';
+import { BackLink, LinkButton } from '@/components/links';
+import classes from '@/components/list.module.css';
 import { PageHeader } from '@/components/PageHeader';
-import { SlideThumb } from '@/components/SlideThumb';
+import { Section } from '@/components/Section';
 import { lessonStatusKind, StatusBadge } from '@/components/StatusBadge';
 import { db, schema } from '@/db';
-import { CONTENT_TYPES } from '@/lib/anki/cards';
+import type { ContentType } from '@/db/schema';
+import { cardFace, CONTENT_TYPES } from '@/lib/anki/cards';
 import { formatShortDate } from '@/lib/dates';
-import { timeZone } from '@/lib/time-zone';
 import { getI18n } from '@/lib/i18n/server';
+import { classScope } from '@/lib/services/classes';
+import { memberNames } from '@/lib/services/homework';
 import { summarise } from '@/lib/services/lessons';
-import { storage } from '@/lib/storage';
 import { requireUser, userCourses } from '@/lib/session';
+import { storage } from '@/lib/storage';
+import { timeZone } from '@/lib/time-zone';
 
 export const metadata = { title: 'Lesson' };
 
-export default async function LessonPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function LessonPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ edit?: string }> }) {
   const tz = await timeZone();
   const { id } = await params;
   const user = await requireUser();
@@ -35,20 +41,8 @@ export default async function LessonPage({ params }: { params: Promise<{ id: str
   const [summary] = await summarise([row]);
   const teacher = user.role === 'teacher';
 
-  const back = (
-    <LinkAnchor href="/lessons" fz="sm" c="bemki.8">
-      <Group gap={4} component="span">
-        <ArrowLeft size={14} strokeWidth={1.5} />
-        {t('studio.backToLessons')}
-      </Group>
-    </LinkAnchor>
-  );
-  const title = (
-    <Group gap={12} component="span">
-      {formatShortDate(row.date, locale)}
-      <CourseFlag code={row.courseCode} title={t(`courses.${row.courseCode}`)} />
-    </Group>
-  );
+  const back = <BackLink href="/lessons">{t('lessons.title')}</BackLink>;
+  const title = formatShortDate(row.date, locale);
 
   if (teacher) {
     const entries = await db
@@ -62,78 +56,68 @@ export default async function LessonPage({ params }: { params: Promise<{ id: str
       : null;
     const items = t('lessonMeta.items', { count: entries.length });
     const drafts = t('lessonMeta.drafts', { count: summary.drafts });
+    const { edit } = await searchParams;
+    const students = await memberNames(row.courseId, 'student');
     return (
-      <>
-        <PageHeader
-          back={back}
-          title={title}
-          subtitle={time ? (summary.drafts ? t('studio.meta', { items, drafts, time }) : t('studio.metaNoDrafts', { items, time })) : t('studio.readyHint')}
-          action={<StudioActions lessonId={id} drafts={summary.drafts} />}
-        />
-        <Studio lessonId={id} entries={entries.map(({ id, type, text, translation, explanation, example, status }) => ({ id, type, text, translation, explanation, example, status }))} />
-      </>
+      <Studio
+        // Following a link to another item starts the form again.
+        key={edit}
+        lessonId={id}
+        code={row.courseCode}
+        back={back}
+        title={title}
+        subtitle={time ? (summary.drafts ? t('studio.meta', { items, drafts, time }) : t('studio.metaNoDrafts', { items, time })) : t('studio.readyHint')}
+        student={students.join(', ') || null}
+        entries={entries.map(({ id, type, text, translation, explanation, example, status }) => ({ id, type, text, translation, explanation, example, status }))}
+        editId={edit}
+      />
     );
   }
 
+  // A link to the other class's lesson switches class by itself.
+  const { classes: options, current } = await classScope(user);
+  const own = options.find((c) => c.id === row.courseId);
   const header = (
-    <PageHeader
-      back={back}
-      title={title}
-      subtitle={lessonMetaLine(summary, t)}
-      action={
-        <Group gap={12}>
-          <StatusBadge kind={lessonStatusKind(summary.reviewed)} label={t(summary.reviewed ? 'status.reviewed' : 'status.unreviewed')} />
-          {summary.cardsSuggested > 0 && (
-            <LinkButton href={`/inbox?lesson=${id}`} rightSection={<ArrowRight size={16} strokeWidth={1.5} />}>
-              {t('lessons.viewCards')}
+    <>
+      {own && current && own.id !== current.id && <SwitchToClass code={own.code} name={own.name ?? t(`courses.${own.code}`)} />}
+      <PageHeader
+        back={back}
+        title={title}
+        subtitle={lessonMetaLine(summary, t)}
+        action={
+          summary.cardsSuggested > 0 ? (
+            <LinkButton href={`/inbox?lesson=${id}`} leftSection={<Inbox size={16} strokeWidth={1.5} />}>
+              {t('lessons.reviewCards', { count: summary.cardsSuggested })}
             </LinkButton>
-          )}
-        </Group>
-      }
-    />
+          ) : (
+            <StatusBadge kind={lessonStatusKind(summary.reviewed)} label={t(summary.reviewed ? 'status.reviewed' : 'status.unreviewed')} />
+          )
+        }
+      />
+    </>
   );
 
   if (row.courseCode === 'bemba') {
     const shots = await db.select().from(schema.sourceArtifact).where(eq(schema.sourceArtifact.lessonId, id)).orderBy(asc(schema.sourceArtifact.createdAt));
-    const cards = await db.select({ sourceArtifactId: schema.card.sourceArtifactId, status: schema.card.status }).from(schema.card).where(eq(schema.card.lessonId, id));
-    const withUrls = await Promise.all(shots.map(async (s) => ({ ...s, url: await storage().presignGet(s.storageKey) })));
+    const cards = await db.select({ from: schema.card.sourceArtifactId, status: schema.card.status }).from(schema.card).where(eq(schema.card.lessonId, id));
+    const slides = await Promise.all(
+      shots.map(async (s) => {
+        const own = cards.filter((c) => c.from === s.id);
+        const n = (status: string) => own.filter((c) => c.status === status).length;
+        const cardLine = !own.length
+          ? null
+          : n('suggested')
+            ? t('lessonMeta.cardsSuggested', { count: n('suggested') })
+            : n('approved')
+              ? t('lessonMeta.cardsApproved', { count: n('approved') })
+              : t('lessonMeta.cardsInAnki', { count: own.length });
+        return { id: s.id, url: await storage().presignGet(s.storageKey), name: s.filename, status: s.status, cards: cardLine, text: s.extractedText ?? '' };
+      }),
+    );
     return (
       <>
         {header}
-        <SimpleGrid cols={{ base: 1, sm: 2, lg: 3 }} spacing="var(--page-gap)">
-          {withUrls.map((s) => {
-            const n = cards.filter((c) => c.sourceArtifactId === s.id).length;
-            return (
-              <Paper key={s.id} p={16}>
-                <Stack gap={12}>
-                  <Box component="a" href={s.url} target="_blank" rel="noreferrer">
-                    <Box style={{ aspectRatio: '16 / 9', borderRadius: 6, overflow: 'hidden', border: '1px solid var(--bemki-line)', background: 'var(--bemki-sunken)' }}>
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={s.url} alt={s.filename} loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
-                    </Box>
-                  </Box>
-                  <Group justify="space-between" gap={8}>
-                    <StatusBadge kind={s.status === 'read' ? 'finished' : 'pending'} label={t(`status.${s.status}`)} />
-                    {n > 0 && (
-                      <Text fz="sm" c="dimmed">
-                        {t('lessonMeta.cardsSuggested', { count: n })}
-                      </Text>
-                    )}
-                  </Group>
-                  {s.extractedText ? (
-                    <Text fz="sm" c="dimmed" style={{ whiteSpace: 'pre-line' }} lineClamp={6}>
-                      {s.extractedText}
-                    </Text>
-                  ) : (
-                    <Text fz="sm" c="dimmed">
-                      {t('lessons.notReadYet')}
-                    </Text>
-                  )}
-                </Stack>
-              </Paper>
-            );
-          })}
-        </SimpleGrid>
+        <LessonSlides slides={slides} />
       </>
     );
   }
@@ -145,57 +129,55 @@ export default async function LessonPage({ params }: { params: Promise<{ id: str
     .leftJoin(schema.card, eq(schema.card.contentEntryId, schema.contentEntry.id))
     .where(and(eq(schema.contentEntry.lessonId, id), ne(schema.contentEntry.status, 'draft')))
     .orderBy(asc(schema.contentEntry.position));
-  const groups = CONTENT_TYPES.map((type) => ({ type, items: entries.filter((x) => x.e.type === type) })).filter((g) => g.items.length);
+  const groups = (['correction', ...CONTENT_TYPES.filter((c) => c !== 'correction')] as ContentType[])
+    .map((type) => ({ type, items: entries.filter((x) => x.e.type === type) }))
+    .filter((g) => g.items.length);
 
   return (
     <>
       {header}
       {groups.length === 0 ? (
-        <Paper p={24}>
-          <Text c="dimmed" fz="sm" ta="center">
-            {t('lessons.noItems')}
-          </Text>
+        <Paper>
+          <EmptyState text={t('lessons.noItems')} />
         </Paper>
       ) : (
-        <Stack gap={24} maw={760}>
+        <Stack gap="var(--page-gap)">
           {groups.map((g) => (
-            <Box key={g.type}>
-              <Text fz="sm" c="dimmed" mb={8}>
-                {t(`contentGroup.${g.type}`)}
-              </Text>
-              <Paper p={0} style={{ overflow: 'hidden' }}>
-                {g.items.map(({ e, cardStatus }, i) => (
-                  <Group key={e.id} px={16} py={12} gap={12} wrap="nowrap" style={{ borderTop: i ? '1px solid var(--bemki-line)' : undefined }}>
-                    <Box style={{ flex: 1, minWidth: 0 }}>
+            <Section key={g.type} title={t(`contentGroup.${g.type}`)} description={g.type === 'correction' ? t('lessons.correctionsDesc') : t('lessons.readyCount', { count: g.items.length })}>
+              <div className={classes.rows} data-dense>
+                {g.items.map(({ e, cardStatus }) => {
+                  const more = [e.explanation, e.example].filter(Boolean);
+                  return (
+                    <div key={e.id} className={classes.row}>
                       {e.type === 'correction' ? (
-                        <Group gap={8}>
-                          <Text fz="sm" c="dimmed" td="line-through">
-                            {e.text}
-                          </Text>
-                          <ArrowRight size={14} strokeWidth={1.5} color="var(--bemki-ink-subtle)" />
-                          <Text fz="sm">{e.translation}</Text>
-                        </Group>
+                        <div className={classes.main}>
+                          <s className={`${classes.sub} ${classes.struck}`}>{e.text}</s>
+                          <span className={classes.title}>{e.translation}</span>
+                          {more.map((x) => (
+                            <span key={x} className={classes.sub}>
+                              {x}
+                            </span>
+                          ))}
+                        </div>
                       ) : (
-                        <Group gap={16} wrap="nowrap">
-                          <Text fz="sm" style={{ flex: 1 }}>
-                            {e.text}
+                        <div className={classes.pair}>
+                          <span className={classes.title}>{e.type === 'cloze' ? cardFace({ front: e.text, back: '', noteType: 'cloze' }).front : e.text}</span>
+                          <Text span c="dimmed" className={classes.title}>
+                            {e.translation || e.explanation}
                           </Text>
-                          <Text fz="sm" c="dimmed" style={{ flex: 1 }}>
-                            {e.translation}
-                          </Text>
-                        </Group>
+                          {(e.translation ? more : more.slice(1)).map((x) => (
+                            <span key={x} className={classes.sub} style={{ gridColumn: '1 / -1' }}>
+                              {x}
+                            </span>
+                          ))}
+                        </div>
                       )}
-                      {(e.explanation || e.example) && (
-                        <Text fz="xs" c="dimmed" mt={2}>
-                          {[e.explanation, e.example].filter(Boolean).join(' · ')}
-                        </Text>
-                      )}
-                    </Box>
-                    {cardStatus && <Badge variant={cardStatus === 'suggested' ? 'outline' : 'light'}>{t(`status.${cardStatus}`)}</Badge>}
-                  </Group>
-                ))}
-              </Paper>
-            </Box>
+                      {cardStatus && <Badge style={{ flexShrink: 0 }}>{t(`status.${cardStatus}`)}</Badge>}
+                    </div>
+                  );
+                })}
+              </div>
+            </Section>
           ))}
         </Stack>
       )}
