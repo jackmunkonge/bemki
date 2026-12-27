@@ -1,37 +1,50 @@
-import { Box, Text } from '@mantine/core';
+'use client';
+import { useState } from 'react';
+import classes from './calendar.module.css';
 
-/**
- * The calendar page's one rich element: a desk calendar page for the next
- * class, with the index card's accent rule under its month band.
- */
-export function DeskCalendar({ month, day, weekday }: { month: string; day: string; weekday: string }) {
+type Page = { month: string; day: string; weekday: string };
+
+function PageFace({ month, day, weekday }: Page) {
   return (
-    <Box
-      w={136}
-      style={{
-        flexShrink: 0,
-        background: 'var(--bemki-surface)',
-        border: '1px solid var(--bemki-line)',
-        borderRadius: 6,
-        boxShadow: 'var(--bemki-float)',
-        overflow: 'hidden',
-        textAlign: 'center',
-      }}
-      aria-hidden
-    >
-      <Box py={8} bg="var(--bemki-accent-soft)" style={{ borderBottom: '1.5px solid var(--bemki-accent)' }}>
-        <Text fz="sm" fw={600} c="var(--bemki-accent-strong)">
-          {month}
-        </Text>
-      </Box>
-      <Box pt={16} pb={20}>
-        <Text fz={44} lh="48px" fw={600} className="tabular" style={{ letterSpacing: '-0.02em' }}>
-          {day}
-        </Text>
-        <Text fz="sm" c="dimmed" mt={4}>
-          {weekday}
-        </Text>
-      </Box>
-    </Box>
+    <>
+      <div className={classes.month}>{month}</div>
+      <div className={classes.day}>{day}</div>
+      <div className={classes.weekday}>{weekday}</div>
+    </>
+  );
+}
+
+/** A tear-off desk calendar page for a class. `sm` is the dashboard's, `lg` the calendar page's. When the class changes day, the old page tears off. */
+export function DeskCalendar({ month, day, weekday, size = 'lg' }: Page & { size?: 'sm' | 'lg' }) {
+  const [shown, setShown] = useState<Page>({ month, day, weekday });
+  const [torn, setTorn] = useState<Page | null>(null);
+  if (shown.month !== month || shown.day !== day) {
+    setTorn(shown);
+    setShown({ month, day, weekday });
+  }
+  return (
+    <div className={classes.desk} data-size={size} aria-hidden>
+      <div className={classes.page}>
+        <PageFace {...shown} />
+      </div>
+      {torn && (
+        <div key={`${torn.month}${torn.day}`} className={`${classes.page} ${classes.torn}`} onAnimationEnd={() => setTorn(null)}>
+          <PageFace {...torn} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** The same page with nothing on it. */
+export function BlankDeskCalendar() {
+  return (
+    <div className={classes.desk} data-size="lg" aria-hidden>
+      <div className={classes.page}>
+        <div className={classes.month}>{' '}</div>
+        <div className={classes.day}>{' '}</div>
+        <div className={classes.weekday}>{' '}</div>
+      </div>
+    </div>
   );
 }

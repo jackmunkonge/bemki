@@ -13,16 +13,3 @@ export function SlideThumb({ url, size = 'md' }: { url: string; size?: 'md' | 'l
     </Box>
   );
 }
-
-export function MoreThumb({ n }: { n: number }) {
-  return (
-    <Box
-      w={44}
-      h={36}
-      style={{ borderRadius: 6, background: 'var(--bemki-sunken)', display: 'grid', placeItems: 'center', fontSize: 12, color: 'var(--bemki-ink-muted)', flexShrink: 0 }}
-      className="tabular"
-    >
-      +{n}
-    </Box>
-  );
-}

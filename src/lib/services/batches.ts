@@ -31,6 +31,7 @@ export async function importBatchResult(result: BatchResult, userId: string): Pr
   const summary: ImportSummary = { screenshotsRead: 0, cardsCreated: 0, alreadyRead: 0, unknown: 0, leftInQueue: 0 };
   const [batch] = await db.select().from(schema.readingBatch).where(eq(schema.readingBatch.id, result.batchId));
   const now = new Date();
+  const lessonIds = new Set<string>();
   const deckFor = await deckResolver([...new Set(artifacts.map((r) => r.a.courseId))]);
 
   await db.transaction(async (tx) => {
@@ -72,6 +73,7 @@ export async function importBatchResult(result: BatchResult, userId: string): Pr
           })),
         );
         summary.cardsCreated += shot.cards.length;
+        lessonIds.add(row.a.lessonId);
       }
     }
     if (batch) {
@@ -92,7 +94,24 @@ export async function importBatchResult(result: BatchResult, userId: string): Pr
   });
 
   if (summary.cardsCreated > 0) {
-    await notify([userId], 'cards_imported', { count: summary.cardsCreated }, '/inbox?status=suggested&course=bemba');
+    // The notification names the lesson when all the cards came from one.
+    const [lesson] = lessonIds.size === 1 ? await db.select({ date: schema.lesson.date }).from(schema.lesson).where(inArray(schema.lesson.id, [...lessonIds])) : [];
+    await notify([userId], 'cards_imported', { count: summary.cardsCreated, ...(lesson && { date: lesson.date }) }, '/inbox');
   }
   return summary;
+}
+
+export type ImportPreview = { read: number; total: number; cards: number; missing: number; unknown: number };
+
+/** What importing the file would do, without saving anything. */
+export async function previewBatchResult(result: BatchResult): Promise<ImportPreview> {
+  const ids = [...new Set(result.screenshots.map((s) => s.id))];
+  const [known, inBatch] = await Promise.all([
+    ids.length ? db.select({ id: schema.sourceArtifact.id, status: schema.sourceArtifact.status }).from(schema.sourceArtifact).where(inArray(schema.sourceArtifact.id, ids)) : [],
+    db.select({ id: schema.sourceArtifact.id }).from(schema.sourceArtifact).where(and(eq(schema.sourceArtifact.batchId, result.batchId), ne(schema.sourceArtifact.status, 'read'))),
+  ]);
+  const unread = new Set(known.filter((k) => k.status !== 'read').map((k) => k.id));
+  const missing = inBatch.filter((b) => !ids.includes(b.id)).length;
+  const cards = ids.filter((id) => unread.has(id)).reduce((n, id) => n + result.screenshots.find((s) => s.id === id)!.cards.length, 0);
+  return { read: unread.size, total: unread.size + missing, cards, missing, unknown: ids.length - known.length };
 }

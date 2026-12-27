@@ -9,7 +9,6 @@ A task the teacher sets with a due date, the student's submission, and attached 
 - `src/components/homework/HomeworkForm.tsx`
 - `src/components/homework/DetailActions.tsx`
 - `src/components/homework/upload.ts`
-- `src/components/HomeworkRow.tsx`
 - `src/app/(app)/homework/page.tsx`
 - `src/app/(app)/homework/[id]/page.tsx`
 

@@ -5,6 +5,7 @@ import type { ClassSession, Course, CourseCode, Locale, User } from '@/db/schema
 import { buildIcs, type IcsEvent } from '@/lib/calendar/ics';
 import { SCHEDULE_HORIZON_DAYS, slotDates } from '@/lib/calendar/schedule';
 import { dateInZone, zonedToUtc } from '@/lib/calendar/zoned';
+import { todayISO } from '@/lib/dates';
 import { dictionaries } from '@/lib/i18n/server';
 import { createT } from '@/lib/i18n/core';
 import { token } from '@/lib/ids';
@@ -92,6 +93,13 @@ export async function nextClass(courseIds: string[]) {
     .orderBy(asc(schema.classSession.startsAt))
     .limit(1);
   return s ?? null;
+}
+
+/** The date New lesson starts on: the next class, or today when none is booked. */
+export async function newLessonDate(courseIds: string[], tz: string) {
+  const next = await nextClass(courseIds);
+  const date = next && dateInZone(next.startsAt, tz);
+  return { date: date ?? todayISO(tz), nextClass: date };
 }
 
 export async function pastClasses(courseIds: string[], limit: number) {

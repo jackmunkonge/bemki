@@ -1,0 +1,73 @@
+/* Rows on a card, 1 px apart */
+.rows {
+  display: flex;
+  flex-direction: column;
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 16px 0;
+  color: inherit;
+}
+.row + .row {
+  border-top: 1px solid var(--bemki-line);
+}
+.row:last-child {
+  padding-bottom: 0;
+}
+.rows[data-dense] .row {
+  padding: 12px 0;
+}
+.rows[data-dense] .row:last-child {
+  padding-bottom: 0;
+}
+.main {
+  flex: 1;
+  min-width: 0;
+}
+a.row:hover .title {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+.title {
+  display: block;
+  font-size: 16px;
+  line-height: 24px;
+}
+.sub {
+  display: block;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--bemki-ink-muted);
+}
+.struck {
+  text-decoration: line-through;
+}
+.chevron {
+  flex-shrink: 0;
+  color: var(--bemki-ink-muted);
+}
+/* A word and its meaning: stacked on phone, side by side from tablet */
+.pair {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 0 24px;
+}
+@media (max-width: 47.99em) {
+  .chevron[data-wide] {
+    display: none;
+  }
+  .pair > .title + .title {
+    font-size: 14px;
+    line-height: 20px;
+  }
+}
+@media (min-width: 48em) {
+  .pair {
+    grid-template-columns: 1fr 1fr;
+  }
+}

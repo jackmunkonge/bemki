@@ -1,0 +1,75 @@
+/* The figure is the title here; the heading is for screen readers */
+.main > :first-child {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.hidden {
+  white-space: nowrap;
+}
+.tray {
+  align-items: stretch;
+  gap: 16px;
+  padding: 16px;
+}
+.count {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.figure {
+  font-size: 44px;
+  line-height: 48px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.strip {
+  overflow: hidden;
+}
+.nothing {
+  padding: 48px 0;
+}
+.deckEdges {
+  display: none;
+}
+.deckCount {
+  min-width: 24px;
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 600;
+  text-align: right;
+}
+.go {
+  --button-height: 48px !important;
+}
+.touchOnly {
+  display: none;
+}
+@media (min-width: 48em) {
+  .tray {
+    padding: 24px;
+  }
+  .figure {
+    font-size: 72px;
+    line-height: 76px;
+    letter-spacing: -0.03em;
+  }
+  .deckEdges {
+    display: block;
+  }
+  .go {
+    --button-height: 40px !important;
+    align-self: flex-start;
+  }
+}
+/* AnkiConnect needs Anki on the same computer */
+@media (pointer: coarse), (max-width: 47.99em) {
+  .desktopOnly {
+    display: none;
+  }
+  .touchOnly {
+    display: flex;
+  }
+}

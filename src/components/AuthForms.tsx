@@ -1,81 +1,86 @@
 'use client';
-import { Alert, Button, PasswordInput, Stack, Text, TextInput } from '@mantine/core';
+import { Button, PasswordInput, Stack, Text, TextInput } from '@mantine/core';
 import { useRouter } from 'next/navigation';
-import { useState, useTransition } from 'react';
+import { useRef, useState, useTransition, type FormEvent, type ReactNode } from 'react';
 import { resetPasswordWithLink, setupFirstAccount, signUpWithInvite } from '@/app/actions/auth';
 import { authClient } from '@/lib/auth-client';
 import { useI18n } from '@/lib/i18n/client';
 import type { MessageKey } from '@/lib/i18n/core';
+import { SPRING_MS } from '@/lib/motion';
 
-const ERRORS: Record<string, MessageKey> = {
-  badToken: 'auth.setupBadToken',
-  alreadySetUp: 'auth.setupDone',
-  emailTaken: 'auth.emailTaken',
-  inviteInvalid: 'auth.inviteInvalid',
-  resetInvalid: 'auth.resetInvalid',
-  invalid: 'auth.passwordHint',
-  signIn: 'auth.signInError',
+type Field = 'token' | 'email' | 'password';
+
+/** Every problem shows under the field it is about. */
+const ERRORS: Record<string, { field: Field; message: MessageKey }> = {
+  badToken: { field: 'token', message: 'auth.setupBadToken' },
+  alreadySetUp: { field: 'token', message: 'auth.setupDone' },
+  emailTaken: { field: 'email', message: 'auth.emailTaken' },
+  inviteInvalid: { field: 'password', message: 'auth.inviteInvalid' },
+  resetInvalid: { field: 'password', message: 'auth.resetInvalid' },
+  invalid: { field: 'password', message: 'auth.passwordHint' },
+  signIn: { field: 'password', message: 'auth.signInError' },
 };
 
 function useSubmit() {
   const { t } = useI18n();
   const [pending, start] = useTransition();
-  const [error, setError] = useState<string | null>(null);
-  const run = (fn: () => Promise<{ error?: string } | void>) =>
+  const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
+  const run = (fn: () => Promise<{ error?: string } | void>) => (e: FormEvent) => {
+    e.preventDefault();
     start(async () => {
-      setError(null);
+      setErrors({});
       try {
         const r = await fn();
-        if (r && r.error) setError(t(ERRORS[r.error] ?? 'common.somethingWrong'));
-      } catch (e) {
+        if (!r?.error) return;
+        const known = ERRORS[r.error];
+        setErrors({ [known?.field ?? 'password']: t(known?.message ?? 'common.somethingWrong') });
+      } catch (err) {
         // redirect() from a server action surfaces as a thrown NEXT_REDIRECT; let Next handle it.
-        if ((e as { digest?: string })?.digest?.startsWith('NEXT_REDIRECT')) throw e;
-        setError(t('common.somethingWrong'));
+        if ((err as { digest?: string })?.digest?.startsWith('NEXT_REDIRECT')) throw err;
+        setErrors({ password: t('common.somethingWrong') });
       }
     });
-  return { pending, error, run };
+  };
+  return { pending, errors, run };
 }
 
-function ErrorLine({ error }: { error: string | null }) {
-  if (!error) return null;
+function Submit({ pending, children }: { pending: boolean; children: ReactNode }) {
   return (
-    <Alert color="red" variant="light" p={12} styles={{ message: { color: 'var(--bemki-error)' } }}>
-      {error}
-    </Alert>
+    <Button type="submit" loading={pending} fullWidth>
+      {children}
+    </Button>
   );
 }
 
 export function SignInForm({ resetDone }: { resetDone: boolean }) {
   const { t } = useI18n();
   const router = useRouter();
-  const { pending, error, run } = useSubmit();
+  const { pending, errors, run } = useSubmit();
+  const form = useRef<HTMLFormElement>(null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   return (
     <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        run(async () => {
-          const r = await authClient.signIn.email({ email: email.trim(), password });
-          if (r.error) return { error: 'signIn' };
-          router.replace('/');
-          router.refresh();
-        });
-      }}
+      ref={form}
+      onSubmit={run(async () => {
+        const r = await authClient.signIn.email({ email: email.trim(), password });
+        if (r.error) return { error: 'signIn' };
+        form.current?.closest('[data-auth]')?.setAttribute('data-leaving', '');
+        await new Promise((done) => setTimeout(done, SPRING_MS));
+        router.replace('/');
+        router.refresh();
+      })}
     >
-      <Stack gap={16}>
+      <Stack gap={20}>
         {resetDone && (
-          <Text fz="sm" c="var(--bemki-success)">
+          <Text fz="sm" lh="20px" c="var(--bemki-success)" role="status">
             {t('auth.resetDone')}
           </Text>
         )}
         <TextInput label={t('auth.email')} type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.currentTarget.value)} />
-        <PasswordInput label={t('auth.password')} autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.currentTarget.value)} />
-        <ErrorLine error={error} />
-        <Button type="submit" loading={pending} fullWidth>
-          {t('auth.signIn')}
-        </Button>
-        <Text fz="sm" c="dimmed">
+        <PasswordInput visibilityToggleButtonProps={{ 'aria-label': t('common.showPassword') }} label={t('auth.password')} autoComplete="current-password" required error={errors.password} value={password} onChange={(e) => setPassword(e.currentTarget.value)} />
+        <Submit pending={pending}>{t('auth.signIn')}</Submit>
+        <Text fz="sm" lh="20px" c="dimmed">
           {t('auth.forgot')}
         </Text>
       </Stack>
@@ -85,23 +90,16 @@ export function SignInForm({ resetDone }: { resetDone: boolean }) {
 
 export function SetupForm() {
   const { t } = useI18n();
-  const { pending, error, run } = useSubmit();
-  const [v, setV] = useState({ token: '', email: '', password: '' });
+  const { pending, errors, run } = useSubmit();
+  const [v, setV] = useState({ token: '', name: '', email: '', password: '' });
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        run(() => setupFirstAccount(v));
-      }}
-    >
-      <Stack gap={16}>
-        <PasswordInput label={t('auth.setupToken')} description={t('auth.setupTokenHint')} required value={v.token} onChange={(e) => setV({ ...v, token: e.currentTarget.value })} />
-        <TextInput label={t('auth.email')} type="email" autoComplete="email" required value={v.email} onChange={(e) => setV({ ...v, email: e.currentTarget.value })} />
-        <PasswordInput label={t('auth.password')} description={t('auth.passwordHint')} autoComplete="new-password" required minLength={8} value={v.password} onChange={(e) => setV({ ...v, password: e.currentTarget.value })} />
-        <ErrorLine error={error} />
-        <Button type="submit" loading={pending} fullWidth>
-          {t('auth.setupSubmit')}
-        </Button>
+    <form onSubmit={run(() => setupFirstAccount(v))}>
+      <Stack gap={20}>
+        <PasswordInput visibilityToggleButtonProps={{ 'aria-label': t('common.showPassword') }} label={t('auth.setupToken')} description={t('auth.setupTokenHint')} required error={errors.token} value={v.token} onChange={(e) => setV({ ...v, token: e.currentTarget.value })} />
+        <TextInput label={t('onboarding.fullName')} autoComplete="name" required value={v.name} onChange={(e) => setV({ ...v, name: e.currentTarget.value })} />
+        <TextInput label={t('auth.email')} type="email" autoComplete="email" required error={errors.email} value={v.email} onChange={(e) => setV({ ...v, email: e.currentTarget.value })} />
+        <NewPassword label={t('auth.password')} error={errors.password} value={v.password} onChange={(password) => setV({ ...v, password })} />
+        <Submit pending={pending}>{t('auth.setupSubmit')}</Submit>
       </Stack>
     </form>
   );
@@ -109,22 +107,14 @@ export function SetupForm() {
 
 export function InviteForm({ token }: { token: string }) {
   const { t } = useI18n();
-  const { pending, error, run } = useSubmit();
+  const { pending, errors, run } = useSubmit();
   const [v, setV] = useState({ email: '', password: '' });
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        run(() => signUpWithInvite({ token, ...v }));
-      }}
-    >
-      <Stack gap={16}>
-        <TextInput label={t('auth.email')} type="email" autoComplete="email" required value={v.email} onChange={(e) => setV({ ...v, email: e.currentTarget.value })} />
-        <PasswordInput label={t('auth.password')} description={t('auth.passwordHint')} autoComplete="new-password" required minLength={8} value={v.password} onChange={(e) => setV({ ...v, password: e.currentTarget.value })} />
-        <ErrorLine error={error} />
-        <Button type="submit" loading={pending} fullWidth>
-          {t('auth.inviteSubmit')}
-        </Button>
+    <form onSubmit={run(() => signUpWithInvite({ token, ...v }))}>
+      <Stack gap={20}>
+        <TextInput label={t('auth.email')} type="email" autoComplete="email" required error={errors.email} value={v.email} onChange={(e) => setV({ ...v, email: e.currentTarget.value })} />
+        <NewPassword label={t('auth.password')} error={errors.password} value={v.password} onChange={(password) => setV({ ...v, password })} />
+        <Submit pending={pending}>{t('auth.inviteSubmit')}</Submit>
       </Stack>
     </form>
   );
@@ -132,22 +122,19 @@ export function InviteForm({ token }: { token: string }) {
 
 export function ResetForm({ token }: { token: string }) {
   const { t } = useI18n();
-  const { pending, error, run } = useSubmit();
+  const { pending, errors, run } = useSubmit();
   const [password, setPassword] = useState('');
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        run(() => resetPasswordWithLink({ token, password }));
-      }}
-    >
-      <Stack gap={16}>
-        <PasswordInput label={t('auth.newPassword')} description={t('auth.passwordHint')} autoComplete="new-password" required minLength={8} value={password} onChange={(e) => setPassword(e.currentTarget.value)} />
-        <ErrorLine error={error} />
-        <Button type="submit" loading={pending} fullWidth>
-          {t('auth.resetSubmit')}
-        </Button>
+    <form onSubmit={run(() => resetPasswordWithLink({ token, password }))}>
+      <Stack gap={20}>
+        <NewPassword label={t('auth.newPassword')} error={errors.password} value={password} onChange={setPassword} />
+        <Submit pending={pending}>{t('auth.resetSubmit')}</Submit>
       </Stack>
     </form>
   );
+}
+
+function NewPassword({ label, error, value, onChange }: { label: string; error?: string; value: string; onChange: (v: string) => void }) {
+  const { t } = useI18n();
+  return <PasswordInput visibilityToggleButtonProps={{ 'aria-label': t('common.showPassword') }} label={label} description={t('auth.passwordHint')} autoComplete="new-password" required minLength={8} error={error} value={value} onChange={(e) => onChange(e.currentTarget.value)} />;
 }

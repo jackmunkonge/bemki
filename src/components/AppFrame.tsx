@@ -1,17 +1,22 @@
 'use client';
-import { AppShell, Avatar, Badge, Box, Burger, Group, Menu, NavLink, Stack, UnstyledButton } from '@mantine/core';
+import { ActionIcon, AppShell, Avatar, Box, Drawer, Menu, NavLink, Stack, UnstyledButton } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
-import { BookOpen, CalendarDays, ClipboardList, Download, House, Images, Inbox, LogOut, MessageSquare, Settings } from 'lucide-react';
+import { BookOpen, CalendarDays, ClipboardList, Download, House, Images, Inbox, LogOut, Menu as MenuIcon, MessageSquare, Settings2, X } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import type { ReactNode } from 'react';
+import { useRef, type ReactNode, type TouchEvent } from 'react';
+import type { CourseCode } from '@/db/schema';
 import { authClient } from '@/lib/auth-client';
+import type { ClassOption } from '@/lib/classes';
 import { useI18n } from '@/lib/i18n/client';
 import type { MessageKey } from '@/lib/i18n/core';
 import type { NavCounts } from '@/lib/services/counts';
+import { ClassSwitcher } from './ClassSwitcher';
 import { FeedbackModalProvider, useOpenFeedback } from './feedback/FeedbackModal';
+import classes from './frame.module.css';
 import { Logo } from './Logo';
 import { NotificationBell, type NotificationItem } from './NotificationList';
+import { Search } from './Search';
 
 type Item = { href: string; label: MessageKey; icon: typeof House; count?: keyof NavCounts };
 
@@ -32,15 +37,6 @@ const TEACHER_NAV: Item[] = [
   { href: '/calendar', label: 'nav.calendar', icon: CalendarDays },
 ];
 
-function initials(name: string) {
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((p) => p[0]!.toUpperCase())
-    .join('');
-}
-
 export function AppFrame(props: Parameters<typeof Frame>[0]) {
   return (
     <FeedbackModalProvider>
@@ -53,17 +49,20 @@ function Frame({
   user,
   counts,
   notifications,
+  classMenu,
   children,
 }: {
   user: { name: string; role: 'student' | 'teacher'; isAdmin: boolean };
   counts: NavCounts;
   notifications: NotificationItem[];
+  /** Students only: the class on screen and the ones to switch to. */
+  classMenu: { options: ClassOption[]; current: CourseCode; waiting: Record<string, number> } | null;
   children: ReactNode;
 }) {
   const { t } = useI18n();
   const pathname = usePathname();
   const router = useRouter();
-  const [opened, { toggle, close }] = useDisclosure();
+  const [opened, { open, close }] = useDisclosure();
   const openFeedback = useOpenFeedback();
   const items = user.role === 'teacher' ? TEACHER_NAV : STUDENT_NAV;
   const isActive = (href: string) => (href === '/' ? pathname === '/' : pathname === href || pathname.startsWith(`${href}/`));
@@ -80,7 +79,7 @@ function Frame({
         active={isActive(item.href)}
         onClick={close}
         leftSection={<Icon size={20} strokeWidth={1.5} />}
-        rightSection={n > 0 ? <Badge variant="light" className="tabular">{n}</Badge> : null}
+        rightSection={n > 0 ? <span className={`${classes.count} tabular`}>{n}</span> : null}
         styles={{ label: { fontWeight: isActive(item.href) ? 600 : 400 } }}
       />
     );
@@ -92,33 +91,68 @@ function Frame({
     router.refresh();
   };
 
+  const nav = (
+    <nav className={classes.nav}>
+      <Stack gap={4}>{items.map(navLink)}</Stack>
+      <Stack gap={4}>
+        {/* Admins read feedback in the inbox; everyone else sends it from here. */}
+        {user.isAdmin ? (
+          navLink({ href: '/feedback', label: 'nav.feedback', icon: MessageSquare, count: 'feedback' })
+        ) : (
+          <NavLink
+            component="button"
+            label={t('nav.feedback')}
+            leftSection={<MessageSquare size={20} strokeWidth={1.5} />}
+            onClick={() => {
+              close();
+              openFeedback();
+            }}
+          />
+        )}
+        {navLink({ href: '/settings', label: 'nav.settings', icon: Settings2 })}
+      </Stack>
+    </nav>
+  );
+
+  // Swiping the drawer left closes it, as tapping outside does.
+  const swipe = useRef<number | null>(null);
+  const swipeHandlers = {
+    onTouchStart: (e: TouchEvent) => void (swipe.current = e.touches[0].clientX),
+    onTouchEnd: (e: TouchEvent) => {
+      if (swipe.current !== null && swipe.current - e.changedTouches[0].clientX > 60) close();
+      swipe.current = null;
+    },
+  };
+
   return (
     <AppShell
-      header={{ height: 60 }}
-      navbar={{ width: 260, breakpoint: 'md', collapsed: { mobile: !opened } }}
-      padding={{ base: 16, sm: 24, md: 32 }}
+      header={{ height: { base: 56, md: 60 } }}
+      navbar={{ width: 248, breakpoint: 'md', collapsed: { mobile: true } }}
+      padding={{ base: 12, sm: 24, md: 32 }}
     >
-      <AppShell.Header px={{ base: 12, sm: 16 }}>
-        <Group h="100%" justify="space-between" wrap="nowrap">
-          <Group gap={8} wrap="nowrap">
-            <Burger opened={opened} onClick={toggle} hiddenFrom="md" size="sm" aria-label={t('nav.menu')} />
-            <UnstyledButton component={Link} href="/" aria-label="Bemki">
-              <Logo />
-            </UnstyledButton>
-          </Group>
-          <Group gap={8} wrap="nowrap">
+      <AppShell.Header px={{ base: 12, sm: 20 }}>
+        <div className={classes.header}>
+          <UnstyledButton onClick={open} hiddenFrom="md" className={classes.menuButton} aria-label={t('nav.menu')} aria-expanded={opened}>
+            <MenuIcon size={20} strokeWidth={1.5} />
+          </UnstyledButton>
+          <UnstyledButton component={Link} href="/" aria-label="Bemki" className={classes.logo}>
+            <Logo />
+          </UnstyledButton>
+          {classMenu && <ClassSwitcher {...classMenu} />}
+          <div className={classes.end}>
+            <Search />
             <NotificationBell unread={counts.unread} items={notifications} />
-            <Menu position="bottom-end" shadow="md" width={200}>
+            <Menu position="bottom-end" shadow="md" width={200} radius={12}>
               <Menu.Target>
                 <UnstyledButton aria-label={t('nav.account')}>
-                  <Avatar radius="xl" size={36} color="gray" styles={{ placeholder: { fontSize: 13, fontWeight: 600, color: 'var(--bemki-ink-muted)' } }}>
-                    {initials(user.name)}
+                  <Avatar radius="xl" size={36} color="gray" styles={{ placeholder: { fontSize: 14, fontWeight: 600, background: 'var(--bemki-sunken)', color: 'var(--bemki-ink-muted)' } }}>
+                    {user.name.trim().charAt(0).toUpperCase()}
                   </Avatar>
                 </UnstyledButton>
               </Menu.Target>
               <Menu.Dropdown>
                 <Menu.Label>{user.name}</Menu.Label>
-                <Menu.Item component={Link} href="/settings" leftSection={<Settings size={16} strokeWidth={1.5} />}>
+                <Menu.Item component={Link} href="/settings" leftSection={<Settings2 size={16} strokeWidth={1.5} />}>
                   {t('nav.settings')}
                 </Menu.Item>
                 <Menu.Item onClick={signOut} leftSection={<LogOut size={16} strokeWidth={1.5} />}>
@@ -126,41 +160,37 @@ function Frame({
                 </Menu.Item>
               </Menu.Dropdown>
             </Menu>
-          </Group>
-        </Group>
+          </div>
+        </div>
       </AppShell.Header>
 
-      <AppShell.Navbar p={12}>
-        <AppShell.Section grow>
-          <Stack gap={4}>{items.map(navLink)}</Stack>
-        </AppShell.Section>
-        <AppShell.Section pt={12} style={{ borderTop: '1px solid var(--bemki-line)' }}>
-          <Stack gap={4}>
-            {/* Admins read feedback in the inbox; everyone else sends it from here. */}
-            {user.isAdmin ? (
-              navLink({ href: '/feedback', label: 'nav.feedback', icon: MessageSquare, count: 'feedback' })
-            ) : (
-              <NavLink
-                component="button"
-                label={t('nav.feedback')}
-                leftSection={<MessageSquare size={20} strokeWidth={1.5} />}
-                onClick={() => {
-                  close();
-                  openFeedback();
-                }}
-              />
-            )}
-            {navLink({ href: '/settings', label: 'nav.settings', icon: Settings })}
-          </Stack>
-        </AppShell.Section>
-      </AppShell.Navbar>
+      <AppShell.Navbar p={16}>{nav}</AppShell.Navbar>
+      <Drawer
+        opened={opened}
+        onClose={close}
+        size={248}
+        withCloseButton={false}
+        transitionProps={{ duration: 240 }}
+        overlayProps={{ backgroundOpacity: 0.25, color: '#2B2622' }}
+        styles={{ content: { background: 'var(--bemki-surface)' }, body: { height: '100%', padding: '0 16px 16px', display: 'flex', flexDirection: 'column' } }}
+        aria-label={t('nav.menu')}
+        {...swipeHandlers}
+      >
+        <Box h={56} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0 }}>
+          <Logo />
+          <ActionIcon onClick={close} aria-label={t('common.close')} c="var(--bemki-ink-muted)">
+            <X size={20} strokeWidth={1.5} />
+          </ActionIcon>
+        </Box>
+        <Box style={{ flex: 1, minHeight: 0 }}>{nav}</Box>
+      </Drawer>
 
       <AppShell.Main>
-        <Box maw={1200} mx="auto">
+        {/* A new class swaps the content in place; the header stays still. */}
+        <Box maw={1200} mx="auto" key={classMenu?.current} className="bemki-fade">
           {children}
         </Box>
       </AppShell.Main>
     </AppShell>
   );
 }
-

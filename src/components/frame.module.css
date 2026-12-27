@@ -1,0 +1,97 @@
+.header {
+  display: flex;
+  align-items: center;
+  height: 100%;
+  gap: 12px;
+}
+.logo {
+  display: flex;
+  align-items: center;
+}
+.end {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+/* On phone the logo drops its name to make room for the class */
+@media (max-width: 47.99em) {
+  .logo p {
+    display: none;
+  }
+}
+@media (min-width: 62em) {
+  /* The class lines up with the page: navbar 248 + page padding 32 */
+  .logo {
+    width: 260px;
+  }
+  .header {
+    gap: 0;
+  }
+  .end {
+    gap: 12px;
+  }
+}
+.classButton,
+.classLabel {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  max-width: 180px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: var(--bemki-sunken);
+}
+.classLabel {
+  border-color: var(--bemki-line);
+  background: var(--bemki-surface);
+}
+.classButton {
+  transition: border-color 150ms ease-out;
+}
+.classButton:hover {
+  border-color: var(--bemki-line);
+}
+.classButton[aria-expanded='true'] {
+  border-color: var(--bemki-ink-subtle);
+}
+.chevron {
+  flex-shrink: 0;
+  color: var(--bemki-ink-muted);
+  transition: transform 150ms ease-out;
+}
+.classButton[aria-expanded='true'] .chevron {
+  transform: rotate(180deg);
+}
+.classItem {
+  padding: 8px 12px;
+  border-radius: 8px;
+}
+.classItem[data-current] {
+  background: var(--bemki-sunken);
+}
+.count {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--bemki-ink-muted);
+}
+.menuButton {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  margin: 0 -10px;
+}
+.nav {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: 100%;
+}
+@media (prefers-reduced-motion: reduce) {
+  .chevron {
+    transition: none;
+  }
+}

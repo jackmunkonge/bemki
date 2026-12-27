@@ -50,7 +50,7 @@ await db.update(schema.user).set({ calendarToken: 'c4Rk9tLm2v' }).where(sql`${sc
 await person('u-camila', 'Camila Rocha', 'camila@example.com', 'teacher', false, 'pt-BR', at('2025-09-02'));
 
 // --- Courses, memberships, invites ---------------------------------------
-const [pt, bemba] = await db.insert(schema.course).values(COURSES).returning();
+const [pt, bemba] = await db.insert(schema.course).values(COURSES.map((c) => (c.code === 'bemba' ? { ...c, teacherName: 'Mwila' } : c))).returning();
 await db.insert(schema.courseMembership).values([
   { courseId: pt.id, userId: 'u-theo', role: 'student' },
   { courseId: bemba.id, userId: 'u-theo', role: 'student' },
@@ -335,6 +335,7 @@ await db
   .where(sql`${schema.exportJob.id} = ${exportJob.id}`);
 
 // --- Feedback (3 new, as in the mockups) --------------------------------------
+const [lesson23] = await db.select().from(schema.lesson).where(sql`${schema.lesson.date} = '2025-12-23' and ${schema.lesson.courseId} = ${pt.id}`);
 const [bug] = await db
   .insert(schema.feedback)
   .values({
@@ -343,7 +344,7 @@ const [bug] = await db
     did: 'Pasted 12 lines from my notes into Bulk paste on the Tue 23 Dec lesson',
     expected: 'All 12 items in the preview',
     happened: 'Only 9 showed. The three lines starting with “ã” were left out, with no message',
-    page: '/lessons',
+    page: `/lessons/${lesson23.id}`,
     createdAt: at('2025-12-23', '16:42'),
   })
   .returning();
@@ -361,12 +362,13 @@ if (!usesBucket) {
 }
 
 // --- Notifications (3 unread for Theo) ---------------------------------------
-const [lesson23] = await db.select().from(schema.lesson).where(sql`${schema.lesson.date} = '2025-12-23' and ${schema.lesson.courseId} = ${pt.id}`);
+const [lesson18] = await db.select().from(schema.lesson).where(sql`${schema.lesson.date} = '2025-12-18' and ${schema.lesson.courseId} = ${pt.id}`);
+const [carnaval] = await db.select().from(schema.homework).where(sql`${schema.homework.title} like '%Carnaval%'`);
 await db.insert(schema.notification).values([
   { userId: 'u-theo', kind: 'lesson_content', data: { name: 'Camila Rocha', count: 11, date: '2025-12-23' }, href: `/lessons/${lesson23.id}`, groupKey: `lesson:${lesson23.id}`, createdAt: at('2025-12-23', '16:40') },
-  { userId: 'u-theo', kind: 'homework_set', data: { name: 'Camila Rocha', title: 'Read the short text about Carnaval and answer the questions' }, href: '/homework', createdAt: at('2025-12-23', '16:00') },
-  { userId: 'u-theo', kind: 'cards_imported', data: { count: 13 }, href: '/inbox?status=suggested', createdAt: at('2025-12-15', '20:40') },
-  { userId: 'u-theo', kind: 'lesson_content', data: { name: 'Camila Rocha', count: 11, date: '2025-12-18' }, href: '/lessons', readAt: at('2025-12-18', '21:00'), createdAt: at('2025-12-18', '16:30') },
+  { userId: 'u-theo', kind: 'homework_set', data: { name: 'Camila Rocha', title: 'Read the short text about Carnaval and answer the questions' }, href: `/homework/${carnaval.id}`, createdAt: at('2025-12-23', '16:00') },
+  { userId: 'u-theo', kind: 'cards_imported', data: { count: 13, date: '2025-12-15' }, href: '/inbox', createdAt: at('2025-12-15', '20:40') },
+  { userId: 'u-theo', kind: 'lesson_content', data: { name: 'Camila Rocha', count: 11, date: '2025-12-18' }, href: `/lessons/${lesson18.id}`, readAt: at('2025-12-18', '21:00'), createdAt: at('2025-12-18', '16:30') },
 ]);
 
 await close();

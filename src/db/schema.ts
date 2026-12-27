@@ -103,6 +103,8 @@ export const course = pgTable('course', {
   calendarEnabled: boolean('calendar_enabled').notNull().default(false),
   /** The weekly class pattern classes are generated from. Null until someone sets it. */
   schedule: jsonb('schedule').$type<ClassSchedule>(),
+  /** The class's name in the class menu while its teacher has no account. A teacher who joins takes over. */
+  teacherName: text('teacher_name'),
   createdAt: createdAt(),
 });
 

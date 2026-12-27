@@ -9,7 +9,7 @@ Approved cards leave Bemki three ways: a CSV file, an Anki package (`.apkg`), or
 - `src/lib/anki/apkg.ts`
 - `src/lib/anki/ankiconnect.ts`
 - `src/lib/services/decks.ts`
-- `src/components/export/ExportPanel.tsx`
+- `src/components/export/ExportClient.tsx`
 - `src/app/(app)/export/page.tsx`
 
 ## Steps

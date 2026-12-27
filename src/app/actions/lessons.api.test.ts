@@ -2,7 +2,7 @@ import { asc, eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { db, schema } from '@/db';
 import { makeLesson, makeWorld, notificationsFor, signInAs } from '@/test/fixtures';
-import { addEntries, deleteEntry, openLesson, setEntriesStatus, updateEntry } from './lessons';
+import { addEntries, deleteEntry, openLesson, setEntriesStatus, undoReady, updateEntry } from './lessons';
 
 let w: Awaited<ReturnType<typeof makeWorld>>;
 let lessonId: string;
@@ -82,6 +82,26 @@ describe('changing entries', () => {
     expect((await notificationsFor(w.student.id))[0].data.count).toBe(3);
   });
 
+  it('undoes Mark ready, except for a card the student already approved', async () => {
+    await addEntries(lessonId, [fridge, stove], 'draft');
+    const ids = await setEntriesStatus(lessonId, 'all', 'ready');
+    expect(ids).toHaveLength(2);
+    const [first] = await entries();
+    await db.update(schema.card).set({ status: 'approved' }).where(eq(schema.card.contentEntryId, first.id));
+    expect(await undoReady(lessonId, ids)).toEqual({ restored: 1 });
+    expect((await entries()).map((e) => e.status)).toEqual(['ready', 'draft']);
+    expect((await cards()).map((c) => c.front)).toEqual(['a geladeira']);
+    expect((await notificationsFor(w.student.id))[0].data.count).toBe(1);
+    expect(await undoReady(lessonId, ids)).toEqual({ restored: 0 });
+  });
+
+  it('undoing everything takes the notification back too', async () => {
+    await addEntries(lessonId, [fridge], 'draft');
+    await undoReady(lessonId, await setEntriesStatus(lessonId, 'all', 'ready'));
+    expect(await cards()).toHaveLength(0);
+    expect(await notificationsFor(w.student.id)).toHaveLength(0);
+  });
+
   it('deleting an entry removes its suggested card but keeps an approved one', async () => {
     await addEntries(lessonId, [fridge, stove], 'ready');
     const [first, second] = await entries();
@@ -107,6 +127,7 @@ describe('access', () => {
       await expect(addEntries(lessonId, [stove], 'ready')).rejects.toThrow(message);
       await expect(updateEntry(entry.id, stove)).rejects.toThrow(message);
       await expect(setEntriesStatus(lessonId, 'all', 'ready')).rejects.toThrow(message);
+      await expect(undoReady(lessonId, [entry.id])).rejects.toThrow(message);
       await expect(deleteEntry(entry.id)).rejects.toThrow(message);
     }
     expect(await entries()).toEqual([entry]);

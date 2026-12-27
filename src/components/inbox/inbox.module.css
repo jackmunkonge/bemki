@@ -1,0 +1,281 @@
+/* Tablet and phone show the list or one card; desktop shows both. */
+.cardHead {
+  display: none;
+}
+.page[data-open] .cardHead {
+  display: block;
+}
+.page[data-open] .listHead,
+.page[data-open] .filters,
+.page[data-open] .bulk,
+.page[data-open] .list,
+.page:not([data-open]) .panel {
+  display: none;
+}
+.grid {
+  display: grid;
+  gap: var(--page-gap);
+  align-items: start;
+}
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--page-gap);
+  min-width: 0;
+}
+
+.filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.tabs {
+  grid-column: 1 / -1;
+}
+.wideOnly {
+  display: none;
+}
+.filters .filterButton {
+  --button-bg: var(--bemki-accent-soft);
+  --button-color: var(--bemki-accent-strong);
+}
+
+.rows {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.row {
+  display: flex;
+  align-items: center;
+  border-radius: 8px;
+  transition: background-color 150ms ease-out;
+}
+.row:hover {
+  background: var(--bemki-paper);
+}
+/* The whole left end ticks the box, 44 px wide */
+.check {
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  padding-left: 12px;
+}
+.open {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 12px 11px 24px;
+  border-radius: 8px;
+}
+.words {
+  flex: 1;
+  min-width: 0;
+}
+.front,
+.back {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.front {
+  font-size: 16px;
+  line-height: 24px;
+}
+.back {
+  margin-top: 2px;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--bemki-ink-muted);
+}
+.chevron {
+  flex-shrink: 0;
+  color: var(--bemki-ink-muted);
+}
+.more {
+  align-self: flex-start;
+  padding: 8px 12px;
+}
+
+.panel {
+  padding: 12px;
+}
+.tray {
+  padding: 16px 0;
+}
+.empty {
+  min-height: 240px;
+}
+.editor {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px 0;
+}
+.pairOfFields {
+  display: grid;
+  gap: 12px;
+}
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+}
+.source {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--bemki-ink-muted);
+}
+.duplicate {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--bemki-line);
+  border-radius: 12px;
+}
+.duplicate > div {
+  flex: 1 1 200px;
+}
+.actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.act {
+  --button-height: 48px !important;
+}
+.remove {
+  grid-column: 1 / -1;
+  order: 1;
+}
+
+/* Several selected */
+.bulk {
+  position: fixed;
+  inset: auto 12px 12px;
+  z-index: 90;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--bemki-surface);
+  box-shadow: var(--bemki-float);
+}
+.bulkTools {
+  display: flex;
+  gap: 4px;
+}
+.toolLabel {
+  display: none;
+}
+.bulkApprove {
+  flex: 1 0 100%;
+}
+.page:has(.bulk) .list {
+  padding-bottom: 132px;
+}
+
+@media (min-width: 48em) {
+  .wideOnly {
+    display: inline;
+  }
+  .filters {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 12px;
+    margin-bottom: 20px;
+  }
+  .tabs {
+    grid-column: auto;
+  }
+  .filters .filterButton:not([data-on]) {
+    --button-bg: transparent;
+    --button-color: var(--bemki-ink);
+  }
+  .panel {
+    padding: 24px;
+  }
+  .tray {
+    padding: 20px;
+  }
+  .pairOfFields {
+    grid-template-columns: 1fr 1fr;
+  }
+  .actions {
+    display: flex;
+    justify-content: flex-end;
+  }
+  .act {
+    --button-height: 40px !important;
+  }
+  .remove {
+    order: 0;
+    margin-right: auto;
+  }
+  .bulk {
+    position: sticky;
+    inset: 72px auto auto;
+    justify-content: flex-start;
+    margin-bottom: 20px;
+  }
+  .bulkCount {
+    margin-right: 8px;
+  }
+  .toolLabel {
+    display: inline;
+    margin-left: 8px;
+  }
+  .bulkApprove {
+    flex: 0 0 auto;
+    margin-left: auto;
+  }
+  .page:has(.bulk) .list {
+    padding-bottom: 0;
+  }
+}
+@media (min-width: 62em) {
+  .page[data-open] .cardHead {
+    display: none;
+  }
+  .page[data-open] .listHead,
+  .page[data-open] .list,
+  .page:not([data-open]) .panel {
+    display: block;
+  }
+  .page .list,
+  .page[data-open] .list {
+    display: flex;
+  }
+  .page[data-open] .filters {
+    display: grid;
+  }
+  .page[data-open] .bulk {
+    display: flex;
+  }
+  .grid {
+    grid-template-columns: minmax(0, 1.216fr) minmax(0, 1fr);
+  }
+  .panel {
+    position: sticky;
+    top: 80px;
+    max-height: calc(100dvh - 100px);
+    overflow-y: auto;
+  }
+  .chevron {
+    display: none;
+  }
+  .row[data-active] {
+    background: var(--bemki-accent-soft);
+  }
+}

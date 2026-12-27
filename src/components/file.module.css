@@ -1,0 +1,12 @@
+.file {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--bemki-sunken);
+}
+.text {
+  flex: 1;
+  min-width: 0;
+}

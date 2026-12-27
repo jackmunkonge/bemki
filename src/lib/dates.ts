@@ -83,6 +83,12 @@ export function formatDateTime(d: Date, locale: Locale, timeZone: string): strin
   }).format(d);
 }
 
+/** "Thu 18 Dec, 14:10" */
+export function formatStamp(d: Date, locale: Locale, timeZone: string): string {
+  const time = new Intl.DateTimeFormat(intlLocale(locale), { hour: '2-digit', minute: '2-digit', timeZone }).format(d);
+  return `${formatShortDate(isoDateOf(d, timeZone), locale)}, ${time}`;
+}
+
 /** The date a timestamp falls on, in the given time zone. */
 export function isoDateOf(d: Date, timeZone: string): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone }).format(d);

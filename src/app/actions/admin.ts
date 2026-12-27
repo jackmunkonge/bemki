@@ -30,3 +30,11 @@ export async function makeResetLink(userId: string) {
   const link = await createResetLink(userId, admin.id);
   return `${baseUrl()}/reset/${link.token}`;
 }
+
+/** The name the class menu shows while a course has no teacher account. Empty goes back to the course's own name. */
+export async function setTeacherName(courseId: string, name: string) {
+  await actionAdmin();
+  const teacherName = z.string().trim().max(120).parse(name) || null;
+  await db.update(schema.course).set({ teacherName }).where(eq(schema.course.id, courseId));
+  revalidatePath('/', 'layout');
+}

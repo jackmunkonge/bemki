@@ -1,11 +1,11 @@
 'use server';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, isNull } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { db, schema } from '@/db';
 import { isCloze } from '@/lib/anki/cards';
 import { mergeSurvivor, mergeText } from '@/lib/anki/dedupe';
-import { actionStudent } from '@/lib/session';
+import { actionStudent, userCourses } from '@/lib/session';
 
 const noteType = z.enum(['basic', 'basic-reversed', 'basic-typein', 'cloze']);
 const ids = z.array(z.string()).min(1).max(500);
@@ -57,6 +57,20 @@ export async function approveCards(cardIds: string[]) {
   }
   revalidatePath('/', 'layout');
   return { approved: ok.length, skipped: cards.length - ok.length };
+}
+
+/** Undo for an approval: the cards wait for approval again. A card Anki has ever had stays as it is. */
+export async function unapproveCards(cardIds: string[]) {
+  const user = await actionStudent();
+  const list = ids.parse(cardIds);
+  const courseIds = (await userCourses(user.id)).map((c) => c.id);
+  const back = await db
+    .update(schema.card)
+    .set({ status: 'suggested', approvedAt: null })
+    .where(and(inArray(schema.card.id, list), inArray(schema.card.courseId, courseIds), eq(schema.card.status, 'approved'), isNull(schema.card.exportedAt)))
+    .returning({ id: schema.card.id });
+  revalidatePath('/', 'layout');
+  return { restored: back.length };
 }
 
 /** Sets the note type of several cards. A changed exported card goes back to the backlog, so Anki gets it. */

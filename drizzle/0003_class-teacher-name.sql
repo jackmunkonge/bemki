@@ -1,0 +1,1 @@
+ALTER TABLE "course" ADD COLUMN "teacher_name" text;

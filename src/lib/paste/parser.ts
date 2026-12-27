@@ -19,7 +19,7 @@ export type ParsedEntry = {
   explanation: string;
   example: string;
 };
-export type ParseResult = { entries: ParsedEntry[]; errors: { line: number; content: string }[] };
+export type ParseResult = { entries: ParsedEntry[]; errors: { line: number; content: string; needs: 'meaning' | 'arrow' | 'gap' }[] };
 
 const LABELS: Record<string, ContentType> = {
   vocab: 'vocab',
@@ -47,6 +47,12 @@ export function toCloze(text: string): string {
   if (/\{\{c\d+::/.test(text)) return text;
   let n = 0;
   return text.replace(/\[([^\]]+)\]/g, (_, word: string) => `{{c${++n}::${word}}}`);
+}
+
+/** The other way round, to edit a sentence as it was typed. A cloze that brackets can't say stays as it is. */
+export function fromCloze(text: string): string {
+  const typed = text.replace(/\{\{c\d+::(.*?)\}\}/g, '[$1]');
+  return toCloze(typed) === text ? typed : text;
 }
 
 function splitOnce(s: string, seps: RegExp): [string, string] | null {
@@ -84,7 +90,7 @@ export function parseBulkPaste(input: string, defaultType: ContentType): ParseRe
       if (type === 'correction') {
         const parts = splitOnce(main, /\s*(?:->|→|=>)\s*/);
         if (!parts) {
-          errors.push({ line: i + 1, content: raw });
+          errors.push({ line: i + 1, content: raw, needs: 'arrow' });
           return;
         }
         [text, translation] = parts;
@@ -100,12 +106,12 @@ export function parseBulkPaste(input: string, defaultType: ContentType): ParseRe
     if (type === 'cloze') {
       text = toCloze(text);
       if (!/\{\{c\d+::/.test(text)) {
-        errors.push({ line: i + 1, content: raw });
+        errors.push({ line: i + 1, content: raw, needs: 'gap' });
         return;
       }
     }
     if (!text || (type !== 'cloze' && type !== 'grammar' && !translation)) {
-      errors.push({ line: i + 1, content: raw });
+      errors.push({ line: i + 1, content: raw, needs: type === 'correction' ? 'arrow' : 'meaning' });
       return;
     }
 

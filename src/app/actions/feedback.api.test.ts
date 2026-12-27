@@ -60,7 +60,7 @@ it('tells the sender about a new status once, and about replies', async () => {
   await replyToFeedback(id, ' On its way ');
   const sent = await notificationsFor(w.teacher.id);
   expect(sent.map((n) => n.kind).sort()).toEqual(['feedback_reply', 'feedback_status']);
-  expect(sent.find((n) => n.kind === 'feedback_reply')?.data).toEqual({ name: 'Theo Banda', summary: 'Dark mode', reply: 'On its way' });
+  expect(sent.find((n) => n.kind === 'feedback_reply')?.data).toEqual({ name: 'Theo Banda', summary: 'Dark mode', reply: 'On its way', type: 'feature' });
   expect(await db.select().from(schema.feedbackReply)).toMatchObject([{ body: 'On its way', userId: w.student.id }]);
   await expect(setFeedbackStatus(id, 'nope')).rejects.toThrow();
 });

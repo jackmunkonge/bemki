@@ -1,0 +1,227 @@
+/* 24 px to look at, 44 px to tap */
+.ring {
+  position: relative;
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  border-radius: 99px;
+}
+.ring::after {
+  content: '';
+  position: absolute;
+  inset: -10px;
+}
+.ring svg {
+  display: block;
+}
+.ring circle {
+  fill: transparent;
+  stroke: var(--bemki-ink-subtle);
+  stroke-width: 1.5;
+  transition:
+    fill 240ms ease-out,
+    stroke 240ms ease-out;
+}
+.ring path {
+  fill: none;
+  stroke: var(--bemki-surface);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  transition: stroke-dashoffset 240ms ease-out;
+}
+.ring:hover circle {
+  fill: var(--bemki-sunken);
+}
+.ring[data-status='in_progress'] circle {
+  stroke: var(--bemki-accent);
+}
+.ring[data-status='done'] circle {
+  fill: var(--bemki-success);
+  stroke: var(--bemki-success);
+}
+.ring[data-status='done'] path {
+  stroke-dashoffset: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ring circle,
+  .ring path {
+    transition-duration: 1ms;
+  }
+}
+
+.rows {
+  display: flex;
+  flex-direction: column;
+}
+.row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px 0;
+}
+.row + .row {
+  border-top: 1px solid var(--bemki-line);
+}
+.row:last-child {
+  padding-bottom: 0;
+}
+.main {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+}
+.title {
+  grid-column: 1 / -1;
+  line-height: 24px;
+  transition: color 240ms ease-out;
+}
+.row .title[data-done] {
+  color: var(--bemki-ink-muted) !important;
+}
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--bemki-ink-muted);
+}
+.meta[data-overdue] {
+  color: var(--bemki-error);
+}
+@media (min-width: 48em) {
+  .title {
+    grid-column: 1;
+  }
+  .meta {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  .badge {
+    grid-column: 2;
+    grid-row: 1;
+  }
+}
+
+/* The homework page: the whole row opens it, the ring stays its own target */
+.groups {
+  display: flex;
+  flex-direction: column;
+  gap: var(--page-gap);
+}
+.tappable {
+  position: relative;
+  background: var(--bemki-surface);
+}
+.tappable .title::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.tappable .ring {
+  z-index: 1;
+}
+.chevron {
+  display: none;
+  flex-shrink: 0;
+  margin-top: 4px;
+  color: var(--bemki-ink-muted);
+}
+.row[data-plain] {
+  align-items: center;
+}
+.row[data-plain] .main {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 12px;
+}
+.row[data-plain] .title,
+.row[data-plain] .meta {
+  grid-column: 1;
+}
+.row[data-plain] .badge {
+  grid-column: 2;
+  grid-row: 1 / 3;
+}
+.row[data-plain] .chevron {
+  margin-top: 0;
+}
+@media (min-width: 48em) {
+  .chevron {
+    display: block;
+  }
+}
+
+/* History: one line of time, the newest event filled */
+.event {
+  position: relative;
+  padding-left: 32px;
+}
+.event + .event {
+  margin-top: 20px;
+}
+.event::before {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 0;
+  width: 16px;
+  height: 16px;
+  border: 1.5px solid var(--bemki-line);
+  border-radius: 99px;
+}
+.event:first-child::before {
+  border: 0;
+  background: var(--bemki-accent);
+}
+.event:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  top: 22px;
+  bottom: -18px;
+  left: 7px;
+  width: 2px;
+  background: var(--bemki-line);
+}
+.events {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.prose {
+  line-height: 24px;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.files {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+.files > :not(button) {
+  width: 100%;
+}
+.earlier {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 20px;
+  border-top: 1px solid var(--bemki-line);
+}
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.latest {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}

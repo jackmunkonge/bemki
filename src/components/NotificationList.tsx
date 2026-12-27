@@ -1,94 +1,133 @@
 'use client';
-import { Anchor, Box, Button, Divider, Group, Indicator, Paper, Popover, ActionIcon, Stack, Text, UnstyledButton } from '@mantine/core';
-import { useDisclosure } from '@mantine/hooks';
-import { Bell } from 'lucide-react';
+import { ActionIcon, Anchor, Button, Indicator, Popover, UnstyledButton } from '@mantine/core';
+import { useDisclosure, useMediaQuery } from '@mantine/hooks';
+import { Bell, BookOpen, CalendarDays, Check, ClipboardList, Inbox, MessageSquare } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useTransition } from 'react';
+import { useTransition, type MouseEvent } from 'react';
+import { setCurrentClass } from '@/app/actions/classes';
 import { markNotificationsRead } from '@/app/actions/notifications';
+import { SectionHead } from '@/components/Section';
+import { toast } from '@/components/toast';
+import type { CourseCode, Notification } from '@/db/schema';
+import { COURSE_FLAG } from '@/lib/courses';
 import { useI18n } from '@/lib/i18n/client';
+import classes from './notifications.module.css';
 
-export type NotificationItem = { id: string; text: string; when: string; href: string; unread: boolean };
+export type NotificationItem = {
+  id: string;
+  kind: Notification['kind'];
+  text: string;
+  /** A second line with the detail that matters: when it is due, what is ready. */
+  detail: string | null;
+  when: string;
+  href: string;
+  unread: boolean;
+  course: CourseCode | null;
+  /** Set when it belongs to the class not on screen, so opening it switches first. */
+  switchTo: { code: CourseCode; name: string } | null;
+};
 
-export function MarkAllRead({ disabled, variant = 'light', size }: { disabled: boolean; variant?: 'light' | 'subtle'; size?: 'xs' | 'sm' }) {
+const ICONS: Record<Notification['kind'], typeof Bell> = {
+  lesson_content: BookOpen,
+  cards_imported: Inbox,
+  homework_set: ClipboardList,
+  homework_handed_in: ClipboardList,
+  homework_due: ClipboardList,
+  class_moved: CalendarDays,
+  feedback_new: MessageSquare,
+  feedback_status: MessageSquare,
+  feedback_reply: MessageSquare,
+};
+
+/** A light button on the page, a plain link in the bell's popover. */
+export function MarkAllRead({ link }: { link?: boolean }) {
   const { t } = useI18n();
-  const router = useRouter();
   const [pending, start] = useTransition();
-  return (
-    <Button
-      variant={variant}
-      size={size}
-      disabled={disabled}
-      loading={pending}
-      onClick={() =>
-        start(async () => {
-          await markNotificationsRead();
-          router.refresh();
-        })
+  const mark = () =>
+    start(async () => {
+      try {
+        await markNotificationsRead();
+      } catch {
+        toast(t('common.notSaved'), { label: t('common.tryAgain'), onClick: mark });
       }
-    >
+    });
+  if (link)
+    return (
+      <Anchor component="button" onClick={mark} disabled={pending}>
+        {t('notifications.markAllRead')}
+      </Anchor>
+    );
+  return (
+    <Button variant="light" loading={pending} leftSection={<Check size={16} strokeWidth={1.5} />} onClick={mark}>
       {t('notifications.markAllRead')}
     </Button>
   );
 }
 
-function NotificationRows({ items, onOpen }: { items: NotificationItem[]; onOpen?: () => void }) {
+export function NotificationRows({ items, onOpen }: { items: NotificationItem[]; onOpen?: () => void }) {
+  const { t } = useI18n();
   const router = useRouter();
   const [, start] = useTransition();
+  const open = (e: MouseEvent, n: NotificationItem) => {
+    // A new tab or window opens as any link does.
+    if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+    e.preventDefault();
+    onOpen?.();
+    start(async () => {
+      try {
+        if (n.unread) await markNotificationsRead([n.id]);
+        if (n.switchTo) {
+          await setCurrentClass(n.switchTo.code);
+          toast(t('classes.switched', { name: n.switchTo.name }));
+        }
+      } catch {
+        // Opening it matters more than marking it read.
+      }
+      router.push(n.href);
+    });
+  };
   return (
-    <Stack gap={0}>
-      {items.map((n, i) => (
-        <UnstyledButton
-          key={n.id}
-          px={{ base: 16, sm: 20 }}
-          py={14}
-          className="row-hover"
-          style={{ borderTop: i ? '1px solid var(--bemki-line)' : undefined }}
-          onClick={() => {
-            onOpen?.();
-            start(async () => {
-              if (n.unread) await markNotificationsRead([n.id]);
-              router.push(n.href);
-            });
-          }}
-        >
-          <Group gap={12} wrap="nowrap" align="flex-start">
-            <Box mt={8} w={8} h={8} style={{ borderRadius: 99, flexShrink: 0, background: n.unread ? 'var(--bemki-accent)' : 'transparent' }} />
-            <Box style={{ flex: 1, minWidth: 0 }}>
-              <Text fz="md" fw={n.unread ? 600 : 400}>
-                {n.text}
-              </Text>
-              <Text fz="sm" c="dimmed">
-                {n.when}
-              </Text>
-            </Box>
-          </Group>
-        </UnstyledButton>
-      ))}
-    </Stack>
+    <div className={classes.rows}>
+      {items.map((n) => {
+        const Icon = ICONS[n.kind];
+        return (
+          <UnstyledButton key={n.id} component={Link} href={n.href} prefetch={false} className={classes.row} data-unread={n.unread || undefined} onClick={(e: MouseEvent) => open(e, n)}>
+            <span className={classes.icon}>
+              <Icon size={18} strokeWidth={1.5} />
+            </span>
+            <span className={classes.body}>
+              <span className={classes.text}>{n.text}</span>
+              {(n.course || n.detail) && (
+                <span className={classes.detail}>
+                  {n.course && (
+                    <span role="img" aria-label={t(`courses.${n.course}`)} className={classes.flag}>
+                      {COURSE_FLAG[n.course]}
+                    </span>
+                  )}
+                  {n.detail}
+                </span>
+              )}
+            </span>
+            <span className={classes.when}>
+              {n.when}
+              {n.unread && <span className={classes.dot} role="img" aria-label={t('notifications.unread')} />}
+            </span>
+          </UnstyledButton>
+        );
+      })}
+    </div>
   );
 }
 
-export function NotificationGroup({ label, items }: { label: string; items: NotificationItem[] }) {
-  if (!items.length) return null;
-  return (
-    <Box>
-      <Text fz="sm" fw={600} c="dimmed" mb={8}>
-        {label}
-      </Text>
-      <Paper p={0} style={{ overflow: 'hidden' }}>
-        <NotificationRows items={items} />
-      </Paper>
-    </Box>
-  );
-}
-
-/** The header bell: unread count, and a dropdown with the latest few notifications. */
+/** The header bell. It opens the latest few over the page; on a phone it goes to the notifications page. */
 export function NotificationBell({ unread, items }: { unread: number; items: NotificationItem[] }) {
   const { t } = useI18n();
+  const router = useRouter();
+  const phone = useMediaQuery('(max-width: 47.99em)');
   const [opened, { toggle, close }] = useDisclosure();
   return (
-    <Popover opened={opened} onChange={(o) => !o && close()} position="bottom-end" width={360} shadow="md" offset={8} trapFocus returnFocus>
+    <Popover opened={opened} onChange={(o) => !o && close()} position="bottom-end" width={420} radius={16} offset={8} trapFocus returnFocus transitionProps={{ transition: 'pop-top-right', duration: 150 }}>
       <Indicator
         label={unread}
         disabled={unread === 0}
@@ -97,34 +136,35 @@ export function NotificationBell({ unread, items }: { unread: number; items: Not
         styles={{ indicator: { background: 'var(--bemki-accent)', color: 'var(--bemki-ink)', fontSize: 11, fontWeight: 600 } }}
       >
         <Popover.Target>
-          <ActionIcon onClick={toggle} aria-label={t('nav.notifications')} aria-expanded={opened} variant="default" radius="xl">
+          <ActionIcon
+            onClick={() => (phone ? router.push('/notifications') : toggle())}
+            aria-label={t('nav.notifications')}
+            aria-expanded={opened}
+            variant="subtle"
+            color="gray"
+            c="var(--bemki-ink-muted)"
+            radius="xl"
+          >
             <Bell size={18} strokeWidth={1.5} />
           </ActionIcon>
         </Popover.Target>
       </Indicator>
-      <Popover.Dropdown p={0} maw="calc(100vw - 24px)" style={{ overflow: 'hidden' }}>
-        <Group justify="space-between" wrap="nowrap" px={{ base: 16, sm: 20 }} py={12}>
-          <Text fz={17} lh="24px" fw={600}>
-            {t('notifications.title')}
-          </Text>
-          <MarkAllRead disabled={unread === 0} variant="subtle" size="xs" />
-        </Group>
-        <Divider color="var(--bemki-line)" />
-        {items.length === 0 ? (
-          <Text c="dimmed" fz="sm" ta="center" py={32} px={16}>
-            {t('notifications.empty')}
-          </Text>
-        ) : (
-          <Box mah={420} style={{ overflowY: 'auto' }}>
+      <Popover.Dropdown className={classes.popover}>
+        <SectionHead
+          title={t('notifications.title')}
+          description={unread ? t('notifications.subtitle', { count: unread }) : items.length ? t('notifications.subtitleClear') : t('notifications.empty')}
+          right={unread > 0 && <MarkAllRead link />}
+        />
+        {items.length > 0 && (
+          <>
             <NotificationRows items={items} onOpen={close} />
-          </Box>
+            <div>
+              <Anchor component={Link} href="/notifications" onClick={close}>
+                {t('notifications.seeAll')}
+              </Anchor>
+            </div>
+          </>
         )}
-        <Divider color="var(--bemki-line)" />
-        <Box px={{ base: 16, sm: 20 }} py={12}>
-          <Anchor component={Link} href="/notifications" onClick={close} fz="sm" fw={600}>
-            {t('notifications.seeAll')}
-          </Anchor>
-        </Box>
       </Popover.Dropdown>
     </Popover>
   );

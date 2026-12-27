@@ -34,7 +34,7 @@ export async function createFeedback(input: FeedbackInput) {
     .insert(schema.feedback)
     .values({ ...data, userId: user.id })
     .returning();
-  await notify(await admins(user.id), 'feedback_new', { name: user.name, summary: summaryOf(data) }, `/feedback?id=${f.id}`);
+  await notify(await admins(user.id), 'feedback_new', { name: user.name, summary: summaryOf(data), type: data.type }, `/feedback?id=${f.id}`);
   revalidatePath('/', 'layout');
   return f.id;
 }
@@ -81,7 +81,7 @@ export async function setFeedbackStatus(id: string, status: string) {
   const [f] = await db.select().from(schema.feedback).where(eq(schema.feedback.id, id));
   if (!f || f.status === next) return;
   await db.update(schema.feedback).set({ status: next }).where(eq(schema.feedback.id, id));
-  if (f.userId && f.userId !== admin.id) await notify([f.userId], 'feedback_status', { status: next, summary: summaryOf(f) }, '/notifications');
+  if (f.userId && f.userId !== admin.id) await notify([f.userId], 'feedback_status', { status: next, summary: summaryOf(f), type: f.type }, '/notifications');
   revalidatePath('/', 'layout');
 }
 
@@ -92,6 +92,6 @@ export async function replyToFeedback(id: string, body: string) {
   const [f] = await db.select().from(schema.feedback).where(eq(schema.feedback.id, id));
   if (!f) throw new Error('Not found');
   await db.insert(schema.feedbackReply).values({ feedbackId: id, userId: admin.id, body: reply });
-  if (f.userId && f.userId !== admin.id) await notify([f.userId], 'feedback_reply', { name: admin.name, summary: summaryOf(f), reply }, '/notifications');
+  if (f.userId && f.userId !== admin.id) await notify([f.userId], 'feedback_reply', { name: admin.name, summary: summaryOf(f), reply, type: f.type }, '/notifications');
   revalidatePath('/feedback');
 }

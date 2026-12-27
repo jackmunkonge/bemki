@@ -11,8 +11,6 @@ export function FilterControl({ param, value, options }: { param: string; value:
     <SegmentedControl
       value={value}
       data={options}
-      size="sm"
-      radius="md"
       onChange={(v) => {
         const next = new URLSearchParams(params.toString());
         if (v === options[0].value) next.delete(param);
@@ -20,7 +18,6 @@ export function FilterControl({ param, value, options }: { param: string; value:
         const qs = next.toString();
         router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
       }}
-      styles={{ root: { background: 'var(--bemki-sunken)' } }}
     />
   );
 }

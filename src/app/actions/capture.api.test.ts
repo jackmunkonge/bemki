@@ -4,7 +4,7 @@ import { db, schema } from '@/db';
 import { MAX_BATCH_SIZE } from '@/lib/batch/format';
 import { MAX_UPLOAD_BYTES, storage } from '@/lib/storage';
 import { makeLesson, makeScreenshot, makeWorld, notificationsFor, putFile, raceOnRow, signInAs } from '@/test/fixtures';
-import { confirmScreenshotUploads, createReadingBatch, deleteScreenshot, importReadingResults, requestScreenshotUpload, screenshotUrl } from './capture';
+import { checkReadingResults, confirmScreenshotUploads, createReadingBatch, deleteScreenshot, importReadingResults, requestScreenshotUpload, screenshotUrl } from './capture';
 
 let w: Awaited<ReturnType<typeof makeWorld>>;
 beforeEach(async () => {
@@ -105,6 +105,26 @@ describe('importReadingResults', () => {
     expect(byId.get(read.id)).toMatchObject({ status: 'read', extractedText: 'Amenshi' });
     expect(byId.get(skipped.id)).toMatchObject({ status: 'waiting', batchId: null });
     expect(await notificationsFor(w.student.id)).toMatchObject([{ kind: 'cards_imported', data: { count: 2 } }]);
+  });
+
+  it('says what an import would do, without saving anything', async () => {
+    const lesson = await makeLesson(w.bemba.id);
+    const read = await makeScreenshot(w.bemba.id, lesson.id);
+    await makeScreenshot(w.bemba.id, lesson.id);
+    const { batchId } = (await createReadingBatch())!;
+    const raw = result(batchId, [
+      { id: read.id, text: 'Amenshi', cards: [amenshi, amenshi] },
+      { id: 'made-up', text: '', cards: [amenshi] },
+    ]);
+    expect(await checkReadingResults(raw)).toMatchObject({ ok: true, preview: { read: 1, total: 2, cards: 2, missing: 1, unknown: 1 } });
+    expect(await cards()).toHaveLength(0);
+    expect((await shots()).every((s) => s.status === 'in_batch')).toBe(true);
+
+    await importReadingResults(raw);
+    expect(await checkReadingResults(raw)).toMatchObject({ ok: true, preview: { read: 0, cards: 0 } });
+    expect(await checkReadingResults(result('b', [], 99))).toMatchObject({ ok: false, error: 'unknown_version', version: '99' });
+    await signInAs(w.teacher);
+    await expect(checkReadingResults(raw)).rejects.toThrow('Students only');
   });
 
   it('changes nothing when the same file is imported twice, even at once', async () => {

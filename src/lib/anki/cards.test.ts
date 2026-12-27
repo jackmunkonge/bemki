@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cardFieldsFromEntry, CONTENT_TYPES, DEFAULT_NOTE_TYPE, defaultDeck, isCloze } from './cards';
+import { cardFace, cardFieldsFromEntry, CONTENT_TYPES, DEFAULT_NOTE_TYPE, defaultDeck, isCloze } from './cards';
 
 describe('cardFieldsFromEntry', () => {
   const entry = { text: 'text', translation: 'translation', explanation: 'explanation', example: 'example' };
@@ -27,4 +27,10 @@ it('recognises a cloze gap', () => {
   expect(isCloze('Eu {{c12::morava::hint}} lá')).toBe(true);
   expect(isCloze('Eu {{c1::}} lá')).toBe(false);
   expect(isCloze('Eu [morava] lá')).toBe(false);
+});
+
+it('shows a cloze card with its gap in front and the sentence behind', () => {
+  expect(cardFace({ front: 'Eu {{c1::morava::live}} lá', back: 'I lived there', noteType: 'cloze' })).toEqual({ front: 'Eu […] lá', back: 'Eu morava lá\nI lived there' });
+  expect(cardFace({ front: 'Eu {{c1::morava}} lá', back: '', noteType: 'cloze' }).back).toBe('Eu morava lá');
+  expect(cardFace({ front: 'a geladeira', back: 'the fridge', noteType: 'basic' })).toEqual({ front: 'a geladeira', back: 'the fridge' });
 });

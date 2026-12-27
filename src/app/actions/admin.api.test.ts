@@ -4,8 +4,9 @@ import { db, schema } from '@/db';
 import { findUsableResetLink, openInvite } from '@/lib/services/accounts';
 import { makeWorld, signInAs } from '@/test/fixtures';
 import { currentUser } from '@/lib/session';
+import { classOptions } from '@/lib/services/classes';
 import { canEditClasses } from '@/lib/services/calendar';
-import { makeResetLink, removeTeacher, setAdminPaused } from './admin';
+import { makeResetLink, removeTeacher, setAdminPaused, setTeacherName } from './admin';
 
 let w: Awaited<ReturnType<typeof makeWorld>>;
 beforeEach(async () => {
@@ -25,6 +26,17 @@ it('makes a reset link that works for that person', async () => {
   const url = await makeResetLink(w.teacher.id);
   expect(url).toMatch(/^http:\/\/localhost:3000\/reset\/\w{24}$/);
   expect(await findUsableResetLink(url.split('/').pop()!)).toMatchObject({ email: w.teacher.email });
+});
+
+it('names a class with no teacher account in the class menu', async () => {
+  const nameOf = async () => (await classOptions(w.student.id)).find((c) => c.id === w.bemba.id)?.name;
+  await signInAs(w.student);
+  await setTeacherName(w.bemba.id, '  Mwila Phiri ');
+  expect(await nameOf()).toBe('Mwila');
+  await setTeacherName(w.bemba.id, ' ');
+  expect(await nameOf()).toBeNull();
+  await signInAs(w.teacher);
+  await expect(setTeacherName(w.pt.id, 'x')).rejects.toThrow('Admins only');
 });
 
 it('refuses everyone but admins', async () => {

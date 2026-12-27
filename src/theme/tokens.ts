@@ -1,3 +1,5 @@
+import type { CourseCode } from '@/db/schema';
+
 /** Bemki design tokens. Source of truth: _shared/design.md (and the "Bemki" Figma variables). */
 export const tokens = {
   brand: '#EE9475',
@@ -13,6 +15,15 @@ export const tokens = {
 } as const;
 
 export type Mode = 'student' | 'teacher';
+
+/**
+ * Each class tints the student view: these four tokens change, the accent and
+ * text colours don't. The values are repeated in globals.css, which applies them.
+ */
+export const tints: Record<CourseCode, { paper: string; surface: string; sunken: string; line: string }> = {
+  'pt-br': { paper: '#F1F5F8', surface: '#FCFDFE', sunken: '#E3EAF0', line: '#D8E1E8' },
+  bemba: { paper: '#FBF5EA', surface: '#FFFDF8', sunken: '#F5ECDB', line: '#EBE0CC' },
+};
 
 /** Only the accent trio differs between Student and Teacher modes. */
 export const accents: Record<Mode, { accent: string; strong: string; soft: string }> = {
