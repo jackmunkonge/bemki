@@ -1,0 +1,80 @@
+/* Phone: the form alone. Tablet: the tray above it. Desktop: the tray beside it. */
+.page {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  padding: 24px 20px;
+  background: var(--bemki-paper);
+}
+.form {
+  width: 100%;
+  max-width: 400px;
+  margin: 44px auto 0;
+  transition: opacity 300ms ease-out;
+}
+.head {
+  margin-bottom: 20px;
+}
+.tray {
+  display: none;
+}
+.choice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--bemki-line);
+  border-radius: 12px;
+  background: var(--bemki-surface);
+  transition: border-color 150ms ease-out;
+}
+.choice[data-checked] {
+  border-color: var(--bemki-accent);
+}
+@media (min-width: 48em) {
+  .page {
+    padding: 32px;
+  }
+  .form {
+    margin-top: 40px;
+  }
+  .tray {
+    display: flex;
+    align-items: center;
+    height: 400px;
+    margin-top: 40px;
+    border-radius: 16px;
+    background: var(--bemki-sunken);
+  }
+}
+@media (min-width: 62em) {
+  .page {
+    display: grid;
+    grid-template: auto 1fr / minmax(0, 23fr) minmax(0, 22fr);
+    padding: 16px;
+  }
+  .logo {
+    padding: 16px 0 0 16px;
+  }
+  .tray {
+    grid-area: 1 / 2 / 3 / 3;
+    height: auto;
+    margin: 0;
+  }
+  .pile {
+    transform: scale(1.2);
+  }
+  .form {
+    align-self: center;
+    margin: 0 auto;
+    /* Centred in the window, not in what the logo leaves */
+    padding-bottom: 41px;
+  }
+}
+/* Signed in: the cards square up and the form goes */
+.page[data-leaving] .form {
+  opacity: 0;
+}
+.page[data-leaving] [data-pos] {
+  transform: none;
+}

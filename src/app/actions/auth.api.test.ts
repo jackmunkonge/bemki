@@ -19,19 +19,20 @@ const canSignIn = async (email: string, password: string) =>
 const users = () => db.select().from(schema.user);
 
 describe('setupFirstAccount', () => {
-  const input = { token: 'test-setup-token', email: 'first@example.com', password: PASSWORD };
+  const input = { token: 'test-setup-token', name: ' Theo Banda ', email: 'first@example.com', password: PASSWORD };
 
   it('makes the student-admin, joins both courses and opens their invites', async () => {
-    await expect(setupFirstAccount(input)).rejects.toMatchObject({ url: '/onboarding' });
-    expect(await users()).toMatchObject([{ email: 'first@example.com', role: 'student', isAdmin: true, onboardingCompleted: false }]);
+    await expect(setupFirstAccount(input)).rejects.toMatchObject({ url: '/' });
+    expect(await users()).toMatchObject([{ name: 'Theo Banda', email: 'first@example.com', role: 'student', isAdmin: true, onboardingCompleted: true }]);
     expect(await db.select().from(schema.courseMembership)).toHaveLength(2);
     expect(await db.select().from(schema.invite)).toHaveLength(2);
     expect(await canSignIn(input.email, PASSWORD)).toBe(true);
   });
 
-  it('refuses a wrong token, a missing SETUP_TOKEN and a short password', async () => {
+  it('refuses a wrong token, a missing SETUP_TOKEN, a short password and no name', async () => {
     expect(await setupFirstAccount({ ...input, token: 'wrong' })).toEqual({ error: 'badToken' });
     expect(await setupFirstAccount({ ...input, password: 'short' })).toEqual({ error: 'invalid' });
+    expect(await setupFirstAccount({ ...input, name: ' ' })).toEqual({ error: 'invalid' });
     vi.stubEnv('SETUP_TOKEN', '');
     expect(await setupFirstAccount({ ...input, token: '' })).toEqual({ error: 'badToken' });
     vi.unstubAllEnvs();

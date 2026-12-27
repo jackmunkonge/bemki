@@ -10,5 +10,5 @@ export default async function OnboardingPage() {
   if (!user) redirect('/sign-in');
   if (user.onboardingCompleted) redirect('/');
   const initial = await resolveLocale(user.locale);
-  return <OnboardingFlow initialLocale={initial} dictionaries={dictionaries} />;
+  return <OnboardingFlow mode={user.role} initialLocale={initial} dictionaries={dictionaries} />;
 }

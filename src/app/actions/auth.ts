@@ -1,12 +1,14 @@
 'use server';
 import { timingSafeEqual } from 'node:crypto';
 import { and, eq, isNull } from 'drizzle-orm';
+import { revalidatePath } from 'next/cache';
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import { db, schema } from '@/db';
 import { auth } from '@/lib/auth';
 import { ensureCourses } from '@/lib/courses';
+import { resolveLocale } from '@/lib/i18n/server';
 import { ensureOpenInvite, findUsableInvite, findUsableResetLink, userCount } from '@/lib/services/accounts';
 
 type Result = { error?: 'badToken' | 'alreadySetUp' | 'emailTaken' | 'invalid' | 'inviteInvalid' | 'resetInvalid' };
@@ -30,24 +32,25 @@ async function createAccount(email: string, password: string) {
   }
 }
 
-/** First run: registers the student-admin. Only works while there are no users and with the right setup token. */
-export async function setupFirstAccount(input: { token: string; email: string; password: string }): Promise<Result> {
+/** First run: registers the student-admin, in the browser's language. Only works while there are no users and with the right setup token. */
+export async function setupFirstAccount(input: { token: string; name: string; email: string; password: string }): Promise<Result> {
   const expected = process.env.SETUP_TOKEN;
   if (!expected) return { error: 'badToken' };
   if ((await userCount()) > 0) return { error: 'alreadySetUp' };
   if (!sameSecret(input.token.trim(), expected)) return { error: 'badToken' };
-  const parsed = credentials.safeParse(input);
+  const parsed = credentials.extend({ name: z.string().trim().min(1).max(120) }).safeParse(input);
   if (!parsed.success) return { error: 'invalid' };
 
   const courses = await ensureCourses(db);
   const userId = await createAccount(parsed.data.email, parsed.data.password);
   if (userId === 'emailTaken') return { error: 'emailTaken' };
-  await db.update(schema.user).set({ isAdmin: true, role: 'student' }).where(eq(schema.user.id, userId));
+  await db.update(schema.user).set({ name: parsed.data.name, locale: await resolveLocale(), onboardingCompleted: true, isAdmin: true, role: 'student' }).where(eq(schema.user.id, userId));
   for (const c of courses) {
     await db.insert(schema.courseMembership).values({ courseId: c.id, userId, role: 'student' }).onConflictDoNothing();
     await ensureOpenInvite(c.id, userId);
   }
-  redirect('/onboarding');
+  revalidatePath('/', 'layout');
+  redirect('/');
 }
 
 /** Teacher sign-up through a course's single-use invite link. The link itself proves who they are. */
