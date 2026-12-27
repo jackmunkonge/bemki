@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseBulkPaste, toCloze } from './parser';
+import { fromCloze, parseBulkPaste, toCloze } from './parser';
 
 describe('parseBulkPaste', () => {
   it('parses labelled lines of each type', () => {
@@ -34,9 +34,13 @@ describe('parseBulkPaste', () => {
   });
 
   it('reports lines it cannot read', () => {
-    const { entries, errors } = parseBulkPaste('vocab: no translation here\ncorrection: no arrow', 'vocab');
+    const { entries, errors } = parseBulkPaste('vocab: no translation here\ncorrection: no arrow\ncloze: no gap', 'vocab');
     expect(entries).toEqual([]);
-    expect(errors.map((e) => e.line)).toEqual([1, 2]);
+    expect(errors.map((e) => [e.line, e.needs])).toEqual([
+      [1, 'meaning'],
+      [2, 'arrow'],
+      [3, 'gap'],
+    ]);
   });
 
   it('keeps an unknown label as part of the text', () => {
@@ -49,5 +53,12 @@ describe('toCloze', () => {
   it('numbers gaps and leaves existing cloze alone', () => {
     expect(toCloze('[Eu] [morava] lá')).toBe('{{c1::Eu}} {{c2::morava}} lá');
     expect(toCloze('{{c1::Eu}} morava')).toBe('{{c1::Eu}} morava');
+  });
+});
+
+describe('fromCloze', () => {
+  it('goes back to brackets, unless that would change the card', () => {
+    expect(fromCloze('{{c1::Eu}} {{c2::morava}} lá')).toBe('[Eu] [morava] lá');
+    for (const kept of ['{{c1::Eu}} {{c1::morava}}', '{{c1::Eu::hint}} morava [sic]']) expect(fromCloze(kept)).toBe(kept);
   });
 });

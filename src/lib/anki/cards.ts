@@ -55,4 +55,12 @@ export function isCloze(text: string) {
   return /\{\{c\d+::.+?\}\}/.test(text);
 }
 
+const GAP = /\{\{c\d+::(.*?)(?:::.*?)?\}\}/g;
+
+/** The two sides as an index card shows them: a cloze card has a gap in front and the whole sentence behind. */
+export function cardFace(card: { front: string; back: string; noteType?: NoteType }): { front: string; back: string } {
+  if (card.noteType !== 'cloze' && !isCloze(card.front)) return { front: card.front, back: card.back };
+  return { front: card.front.replace(GAP, '[…]'), back: [card.front.replace(GAP, '$1'), card.back].filter((s) => s.trim()).join('\n') };
+}
+
 export const COURSE_TAG: Record<CourseCode, string> = { 'pt-br': 'pt-br', bemba: 'bemba' };
