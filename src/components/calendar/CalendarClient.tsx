@@ -1,15 +1,18 @@
 'use client';
-import { Box, Button, Chip, CopyButton, Group, Modal, SegmentedControl, Select, Stack, Text, TextInput } from '@mantine/core';
+import { Button, Radio, Select, Stack, Text, UnstyledButton } from '@mantine/core';
 import { DatePicker } from '@mantine/dates';
-import { useMediaQuery } from '@mantine/hooks';
-import { notifications } from '@mantine/notifications';
-import { Bell, CalendarPlus, Copy, Pencil, RotateCcw } from 'lucide-react';
+import { CalendarPlus, ChevronDown, Clock, RotateCcw } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useMemo, useState, useTransition } from 'react';
+import { useState } from 'react';
 import { moveClass, resetCalendarToken, setSchedule } from '@/app/actions/calendar';
+import { CopyField } from '@/components/CopyField';
+import { Sheet, SheetActions } from '@/components/Sheet';
+import { toast } from '@/components/toast';
 import { todayLocalISO } from '@/lib/client-dates';
 import { useI18n } from '@/lib/i18n/client';
+import classes from './calendar.module.css';
 
+const quiet = { variant: 'subtle', color: 'gray', c: 'var(--bemki-ink)' } as const;
 const browserZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 
 /** Times every 15 minutes, 06:00 to 23:45. */
@@ -24,140 +27,125 @@ function localParts(iso: string) {
   return { date: `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`, time: `${pad(d.getHours())}:${pad(d.getMinutes())}` };
 }
 
-function withTime(list: string[], t: string) {
-  return list.includes(t) ? list : [...list, t].sort();
+/** Runs an action, with a toast if it fails. */
+function useAttempt() {
+  const { t } = useI18n();
+  const [busy, setBusy] = useState(false);
+  const attempt = async (run: () => Promise<void>) => {
+    setBusy(true);
+    try {
+      await run();
+    } catch {
+      toast(t('common.notSaved'), { label: t('common.tryAgain'), onClick: () => void attempt(run) });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return [busy, attempt] as const;
 }
 
-export function AddToCalendarButton({ sessionId, fullWidth }: { sessionId: string; fullWidth?: boolean }) {
+function TimeRange({ start, end, onChange }: { start: string; end: string; onChange: (v: { start: string; end: string }) => void }) {
+  const { t } = useI18n();
+  const field = (label: string, value: string, set: (v: string) => void, error?: boolean) => (
+    <Select
+      label={label}
+      data={TIMES.includes(value) ? TIMES : [...TIMES, value].sort()}
+      value={value}
+      allowDeselect={false}
+      searchable
+      error={error}
+      onChange={(v) => v && set(v)}
+      rightSection={<ChevronDown size={16} strokeWidth={1.5} />}
+      rightSectionPointerEvents="none"
+    />
+  );
+  return (
+    <div>
+      <div className={classes.times}>
+        {field(t('calendar.starts'), start, (v) => onChange({ start: v, end }))}
+        {field(t('calendar.ends'), end, (v) => onChange({ start, end: v }), end <= start)}
+      </div>
+      {end <= start && (
+        <Text role="alert" fz="sm" lh="20px" mt={4} c="var(--bemki-error)">
+          {t('calendar.endAfterStart')}
+        </Text>
+      )}
+    </div>
+  );
+}
+
+export function AddToCalendarButton({ sessionId, light }: { sessionId: string; light?: boolean }) {
   const { t } = useI18n();
   return (
-    <Button component="a" href={`/api/calendar/${sessionId}`} download leftSection={<CalendarPlus size={16} strokeWidth={1.5} />} fullWidth={fullWidth}>
+    <Button component="a" href={`/api/calendar/${sessionId}`} download variant={light ? 'light' : 'filled'} leftSection={light ? undefined : <CalendarPlus size={16} strokeWidth={1.5} />}>
       {t('calendar.addToCalendar')}
     </Button>
   );
 }
 
-export function ChangeTimeButton({
-  session,
-  subtitle,
-  notifyNames,
-  fullWidth,
-}: {
-  session: { id: string; startsAt: string; endsAt: string };
-  subtitle: string;
-  notifyNames: string;
-  fullWidth?: boolean;
-}) {
+export function ChangeTimeButton({ session, subtitle, notifyNames }: { session: { id: string; startsAt: string; endsAt: string }; subtitle: string; notifyNames: string }) {
+  const { t } = useI18n();
+  const [opened, setOpened] = useState(false);
+  return (
+    <>
+      <Button onClick={() => setOpened(true)}>{t('calendar.changeTime')}</Button>
+      <Sheet opened={opened} onClose={() => setOpened(false)} width={680} title={t('calendar.changeTitle')} description={subtitle}>
+        <ChangeTimeForm session={session} notifyNames={notifyNames} onClose={() => setOpened(false)} />
+      </Sheet>
+    </>
+  );
+}
+
+function ChangeTimeForm({ session, notifyNames, onClose }: { session: { id: string; startsAt: string; endsAt: string }; notifyNames: string; onClose: () => void }) {
   const { t, locale } = useI18n();
   const router = useRouter();
-  const phone = useMediaQuery('(max-width: 36em)');
-  const [opened, setOpened] = useState(false);
-  const start = localParts(session.startsAt);
-  const end = localParts(session.endsAt);
-  const [v, setV] = useState({ date: start.date, start: start.time, end: end.time, scope: 'one' as 'one' | 'following' });
-  const [pending, run] = useTransition();
-  const valid = v.end > v.start;
-  const dateLabel = useMemo(
-    () =>
-      new Intl.DateTimeFormat(locale === 'pt-BR' ? 'pt-BR' : 'en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
-        .format(new Date(`${v.date}T12:00:00Z`))
-        .replace(/[.,]/g, ''),
-    [v.date, locale],
-  );
+  const was = localParts(session.startsAt);
+  const [v, setV] = useState({ date: was.date, start: was.time, end: localParts(session.endsAt).time, scope: 'one' as 'one' | 'following' });
+  const [busy, attempt] = useAttempt();
 
   const save = () =>
-    run(async () => {
-      await moveClass({ sessionId: session.id, date: v.date, start: v.start, end: v.end, timeZone: browserZone(), scope: v.scope });
-      notifications.show({ message: t('calendar.moved') });
-      setOpened(false);
+    attempt(async () => {
+      const { changed } = await moveClass({ sessionId: session.id, date: v.date, start: v.start, end: v.end, timeZone: browserZone(), scope: v.scope });
+      onClose();
+      if (!changed) return;
+      toast(t('calendar.moved'));
       router.refresh();
     });
 
   return (
     <>
-      <Button variant="light" leftSection={<Pencil size={16} strokeWidth={1.5} />} onClick={() => setOpened(true)} fullWidth={fullWidth}>
-        {t('calendar.changeTime')}
-      </Button>
-      <Modal
-        opened={opened}
-        onClose={() => setOpened(false)}
-        size={560}
-        fullScreen={phone}
-        title={
-          <Box>
-            <Text fz={17} lh="24px" fw={600}>
-              {t('calendar.changeTitle')}
-            </Text>
-            <Text fz="sm" c="dimmed">
-              {subtitle}
-            </Text>
-          </Box>
-        }
-      >
-        <Stack gap={20}>
-          <Group gap={24} align="flex-start" wrap="wrap">
-            <DatePicker
-              value={v.date}
-              onChange={(d) => d && setV({ ...v, date: d })}
-              minDate={todayLocalISO()}
-              defaultDate={v.date}
-              locale={locale === 'pt-BR' ? 'pt-br' : 'en'}
-              size="sm"
-            />
-            <Stack gap={16} style={{ flex: '1 1 180px' }}>
-              <Box>
-                <Text fz="sm" fw={600}>
-                  {t('calendar.newDate')}
-                </Text>
-                <Text>{dateLabel}</Text>
-              </Box>
-              <Select label={t('calendar.starts')} data={withTime(TIMES, v.start)} value={v.start} allowDeselect={false} searchable onChange={(x) => x && setV({ ...v, start: x })} />
-              <Select
-                label={t('calendar.ends')}
-                data={withTime(TIMES, v.end)}
-                value={v.end}
-                allowDeselect={false}
-                searchable
-                onChange={(x) => x && setV({ ...v, end: x })}
-                error={valid ? undefined : t('calendar.endAfterStart')}
-              />
+      <div className={classes.change}>
+        <DatePicker
+          value={v.date}
+          onChange={(d) => d && setV({ ...v, date: d })}
+          minDate={todayLocalISO()}
+          defaultDate={v.date}
+          locale={locale === 'pt-BR' ? 'pt-br' : 'en'}
+          getDayProps={(d) => (d === was.date && d !== v.date ? { className: classes.now } : {})}
+        />
+        <div className={classes.fields}>
+          <TimeRange start={v.start} end={v.end} onChange={(r) => setV({ ...v, ...r })} />
+          <Radio.Group label={t('calendar.whichClasses')} value={v.scope} onChange={(x) => setV({ ...v, scope: x as 'one' | 'following' })}>
+            <Stack gap={12} mt={12}>
+              <Radio value="one" color="bemki" label={t('calendar.onlyThis')} />
+              <Radio value="following" color="bemki" label={t('calendar.everyFromNow')} description={v.scope === 'following' ? t('calendar.everyFromNowHint') : undefined} />
             </Stack>
-          </Group>
-          <Stack gap={8}>
-            <Text fz="sm" fw={600}>
-              {t('calendar.whichClasses')}
-            </Text>
-            <SegmentedControl
-              value={v.scope}
-              onChange={(x) => setV({ ...v, scope: x as 'one' | 'following' })}
-              styles={{ root: { background: 'var(--bemki-sunken)', alignSelf: 'flex-start' } }}
-              data={[
-                { value: 'one', label: t('calendar.onlyThis') },
-                { value: 'following', label: t('calendar.everyFromNow') },
-              ]}
-            />
-            {v.scope === 'following' && (
-              <Text fz="xs" c="dimmed">
-                {t('calendar.everyFromNowHint')}
-              </Text>
-            )}
-          </Stack>
+          </Radio.Group>
           {notifyNames && (
-            <Group gap={8} wrap="nowrap" align="flex-start" c="dimmed">
-              <Bell size={16} strokeWidth={1.5} style={{ marginTop: 2, flexShrink: 0 }} />
-              <Text fz="sm">{t('calendar.notifyNote', { names: notifyNames })}</Text>
-            </Group>
+            <Text fz="sm" lh="20px" c="dimmed">
+              {t('calendar.notifyNote', { names: notifyNames })}
+            </Text>
           )}
-          <Group justify="flex-end" gap={8}>
-            <Button variant="subtle" color="gray" c="var(--bemki-ink)" onClick={() => setOpened(false)}>
-              {t('common.cancel')}
-            </Button>
-            <Button onClick={save} loading={pending} disabled={!valid}>
-              {t('calendar.saveNewTime')}
-            </Button>
-          </Group>
-        </Stack>
-      </Modal>
+        </div>
+      </div>
+      <SheetActions>
+        <Button {...quiet} onClick={onClose}>
+          {t('common.cancel')}
+        </Button>
+        <Button onClick={save} loading={busy} disabled={v.end <= v.start}>
+          {t('calendar.saveNewTime')}
+        </Button>
+      </SheetActions>
     </>
   );
 }
@@ -165,140 +153,100 @@ export function ChangeTimeButton({
 export function FeedLink({ url }: { url: string }) {
   const { t } = useI18n();
   const router = useRouter();
-  const [pending, run] = useTransition();
+  const [busy, attempt] = useAttempt();
+  const reset = () => {
+    if (!confirm(t('calendar.resetConfirm'))) return;
+    void attempt(async () => {
+      await resetCalendarToken();
+      toast(t('calendar.resetDone'));
+      router.refresh();
+    });
+  };
   return (
-    <Stack gap={20}>
-      <Group gap={8} wrap="nowrap">
-        <TextInput value={url} readOnly style={{ flex: 1, minWidth: 0 }} onFocus={(e) => e.currentTarget.select()} aria-label={t('calendar.feedTitle')} />
-        <CopyButton value={url}>
-          {({ copied, copy }) => (
-            <Button variant="light" onClick={copy} leftSection={<Copy size={16} strokeWidth={1.5} />} px={12} style={{ flexShrink: 0 }}>
-              {copied ? t('common.copied') : t('common.copy')}
-            </Button>
-          )}
-        </CopyButton>
-      </Group>
+    <>
+      <CopyField label={t('calendar.feedLink')} value={url} />
       <Stack gap={8}>
-        {(
-          [
-            ['calendar.google', 'calendar.googleSteps'],
-            ['calendar.apple', 'calendar.appleSteps'],
-          ] as const
-        ).map(([name, steps]) => (
-          <Group key={name} gap={8} wrap="nowrap" align="flex-start">
-            <Text fz="sm" fw={600} style={{ whiteSpace: 'nowrap' }}>
-              {t(name)}
-            </Text>
-            <Text fz="sm" c="dimmed">
-              {t(steps)}
-            </Text>
-          </Group>
-        ))}
+        <Text fz="sm" lh="20px">
+          {t('calendar.googleSteps')}
+        </Text>
+        <Text fz="sm" lh="20px">
+          {t('calendar.appleSteps')}
+        </Text>
+        <Text fz="sm" lh="20px" c="dimmed">
+          {t('calendar.slowNote')}
+        </Text>
       </Stack>
-      <Box h={1} bg="var(--bemki-line)" />
-      <Text fz="sm" c="dimmed">
-        {t('calendar.slowNote')}
-      </Text>
-      <Group gap={12} wrap="nowrap">
-        <Button
-          variant="subtle"
-          color="gray"
-          c="var(--bemki-ink)"
-          px={0}
-          leftSection={<RotateCcw size={16} strokeWidth={1.5} />}
-          loading={pending}
-          onClick={() =>
-            confirm(t('calendar.resetConfirm')) &&
-            run(async () => {
-              await resetCalendarToken();
-              notifications.show({ message: t('calendar.resetDone') });
-              router.refresh();
-            })
-          }
-          style={{ flexShrink: 0 }}
-        >
+      <div className={classes.reset}>
+        <Button {...quiet} leftSection={<RotateCcw size={16} strokeWidth={1.5} />} loading={busy} onClick={reset}>
           {t('calendar.resetLink')}
         </Button>
-        <Text fz="sm" c="dimmed">
+        <Text fz="sm" lh="20px" c="dimmed">
           {t('calendar.resetHint')}
         </Text>
-      </Group>
-    </Stack>
+      </div>
+    </>
   );
 }
 
-const WEEKDAYS = [1, 2, 3, 4, 5, 6, 7];
+type Pattern = { days: number[]; start: string; end: string } | null;
 
-export function ScheduleForm({ courseId, initial }: { courseId: string; initial: { days: number[]; start: string; end: string } | null }) {
-  const { t, locale } = useI18n();
-  const router = useRouter();
-  const [v, setV] = useState({ days: (initial?.days ?? []).map(String), start: initial?.start ?? '15:00', end: initial?.end ?? '16:00' });
-  const [pending, run] = useTransition();
-  // 2024-01-01 was a Monday.
-  const dayName = (d: number) =>
-    new Intl.DateTimeFormat(locale === 'pt-BR' ? 'pt-BR' : 'en-GB', { weekday: 'short', timeZone: 'UTC' }).format(new Date(Date.UTC(2024, 0, d))).replace('.', '');
-  const valid = v.days.length > 0 && v.end > v.start;
-  return (
-    <Stack gap={16}>
-      <Stack gap={8}>
-        <Text fz="sm" fw={600}>
-          {t('calendar.days')}
-        </Text>
-        <Chip.Group multiple value={v.days} onChange={(days) => setV({ ...v, days })}>
-          <Group gap={8}>
-            {WEEKDAYS.map((d) => (
-              <Chip key={d} value={String(d)} color="bemki" variant="light">
-                {dayName(d)}
-              </Chip>
-            ))}
-          </Group>
-        </Chip.Group>
-      </Stack>
-      <Group gap={12} grow maw={420}>
-        <Select label={t('calendar.starts')} data={withTime(TIMES, v.start)} value={v.start} allowDeselect={false} searchable onChange={(x) => x && setV({ ...v, start: x })} />
-        <Select
-          label={t('calendar.ends')}
-          data={withTime(TIMES, v.end)}
-          value={v.end}
-          allowDeselect={false}
-          searchable
-          onChange={(x) => x && setV({ ...v, end: x })}
-          error={v.end > v.start ? undefined : t('calendar.endAfterStart')}
-        />
-      </Group>
-      <Group>
-        <Button
-          disabled={!valid}
-          loading={pending}
-          onClick={() =>
-            run(async () => {
-              await setSchedule({ courseId, days: v.days.map(Number), start: v.start, end: v.end, timeZone: browserZone() });
-              notifications.show({ message: t('common.saved') });
-              router.refresh();
-            })
-          }
-        >
-          {t('calendar.saveTimes')}
-        </Button>
-      </Group>
-    </Stack>
-  );
-}
-
-export function ScheduleButton({ courseId, initial, label }: { courseId: string; initial: { days: number[]; start: string; end: string } | null; label: string }) {
+/** Opens the weekly pattern. `main` when there is none yet, so it is the page's one filled button. */
+export function ScheduleButton({ courseId, initial, main }: { courseId: string; initial: Pattern; main?: boolean }) {
   const { t } = useI18n();
   const [opened, setOpened] = useState(false);
   return (
     <>
-      <Button variant="subtle" size="compact-sm" onClick={() => setOpened(true)}>
-        {label}
+      <Button {...(main ? {} : quiet)} leftSection={<Clock size={16} strokeWidth={1.5} />} onClick={() => setOpened(true)}>
+        {t('calendar.setupTitle')}
       </Button>
-      <Modal opened={opened} onClose={() => setOpened(false)} size={520} title={<Text fz={17} fw={600}>{t('calendar.setupTitle')}</Text>}>
-        <Text fz="sm" c="dimmed" mb={16}>
-          {t('calendar.setupDesc')}
+      <Sheet opened={opened} onClose={() => setOpened(false)} title={t('calendar.setupTitle')} description={t('calendar.setupDesc')}>
+        <ScheduleForm courseId={courseId} initial={initial} onClose={() => setOpened(false)} />
+      </Sheet>
+    </>
+  );
+}
+
+function ScheduleForm({ courseId, initial, onClose }: { courseId: string; initial: Pattern; onClose: () => void }) {
+  const { t, locale } = useI18n();
+  const router = useRouter();
+  const [v, setV] = useState({ days: initial?.days ?? [], start: initial?.start ?? '15:00', end: initial?.end ?? '16:00' });
+  const [busy, attempt] = useAttempt();
+  // 2024-01-01 was a Monday.
+  const dayName = (d: number, weekday: 'short' | 'long') => new Intl.DateTimeFormat(locale === 'pt-BR' ? 'pt-BR' : 'en-GB', { weekday, timeZone: 'UTC' }).format(new Date(Date.UTC(2024, 0, d)));
+  const toggle = (d: number) => setV({ ...v, days: v.days.includes(d) ? v.days.filter((x) => x !== d) : [...v.days, d] });
+  const save = () =>
+    attempt(async () => {
+      await setSchedule({ courseId, days: v.days, start: v.start, end: v.end, timeZone: browserZone() });
+      onClose();
+      toast(t('common.saved'));
+      router.refresh();
+    });
+  return (
+    <>
+      <div role="group" aria-label={t('calendar.days')}>
+        <Text fz="sm" lh="20px" fw={600} mb={8}>
+          {t('calendar.days')}
         </Text>
-        <ScheduleForm courseId={courseId} initial={initial} />
-      </Modal>
+        <div className={classes.days}>
+          {[1, 2, 3, 4, 5, 6, 7].map((d) => {
+            const short = dayName(d, 'short').slice(0, locale === 'pt-BR' ? 3 : 2);
+            return (
+              <UnstyledButton key={d} className={classes.dayButton} aria-pressed={v.days.includes(d)} aria-label={dayName(d, 'long')} onClick={() => toggle(d)}>
+                {short}
+              </UnstyledButton>
+            );
+          })}
+        </div>
+      </div>
+      <TimeRange start={v.start} end={v.end} onChange={(r) => setV({ ...v, ...r })} />
+      <SheetActions>
+        <Button {...quiet} onClick={onClose}>
+          {t('common.cancel')}
+        </Button>
+        <Button onClick={save} loading={busy} disabled={!v.days.length || v.end <= v.start}>
+          {t('calendar.saveTimes')}
+        </Button>
+      </SheetActions>
     </>
   );
 }
