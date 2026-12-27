@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 import { CAMILA, expectPageOk, signIn, THEO } from './helpers';
 
 const STUDENT_PAGES = ['/', '/lessons', '/capture', '/inbox', '/export', '/homework', '/calendar', '/notifications', '/settings', '/feedback'];
-const TEACHER_PAGES = ['/', '/lessons', '/lessons/new', '/homework', '/calendar', '/notifications', '/settings'];
+const TEACHER_PAGES = ['/', '/lessons', '/homework', '/calendar', '/notifications', '/settings'];
 
 test('signed-out visitors go to sign in', async ({ page }) => {
   await page.goto('/');

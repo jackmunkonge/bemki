@@ -16,7 +16,6 @@ Built by `npm run map:impact` from the notes in `objects/` and `processes/`. Do 
 | `src/app/(app)/inbox/page.tsx` | [[approve-card]], [[card]] |
 | `src/app/(app)/layout.tsx` | [[notifications-flow]] |
 | `src/app/(app)/lessons/[id]/page.tsx` | [[lesson]] |
-| `src/app/(app)/lessons/new/page.tsx` | [[lesson]] |
 | `src/app/(app)/lessons/page.tsx` | [[lesson]] |
 | `src/app/(app)/notifications/page.tsx` | [[notification]], [[notifications-flow]] |
 | `src/app/actions/admin.ts` | [[course]], [[invite]], [[password-reset]], [[user]] |
@@ -24,6 +23,7 @@ Built by `npm run map:impact` from the notes in `objects/` and `processes/`. Do 
 | `src/app/actions/calendar.ts` | [[calendar-feed]], [[class-session]], [[course]] |
 | `src/app/actions/capture.ts` | [[reading-batch]], [[reading-batch-flow]], [[source-artifact]] |
 | `src/app/actions/cards.ts` | [[approve-card]], [[card]] |
+| `src/app/actions/classes.ts` | [[course]] |
 | `src/app/actions/export.ts` | [[card]], [[deck-mapping]], [[export-anki]], [[export-job]] |
 | `src/app/actions/feedback.ts` | [[feedback]], [[feedback-flow]] |
 | `src/app/actions/homework.ts` | [[homework]], [[homework-flow]] |
@@ -39,24 +39,28 @@ Built by `npm run map:impact` from the notes in `objects/` and `processes/`. Do 
 | `src/app/reset/[token]/page.tsx` | [[invite]], [[password-reset]] |
 | `src/app/setup/page.tsx` | [[first-run-setup]] |
 | `src/components/AuthForms.tsx` | [[redeem-invite]] |
-| `src/components/CourseFlag.tsx` | [[course]] |
-| `src/components/HomeworkRow.tsx` | [[homework]] |
+| `src/components/ClassSwitcher.tsx` | [[course]] |
 | `src/components/LessonTimeline.tsx` | [[lesson]] |
 | `src/components/NotificationList.tsx` | [[notification]], [[notifications-flow]] |
 | `src/components/calendar/CalendarClient.tsx` | [[calendar-feed]], [[class-session]] |
 | `src/components/calendar/NextClassCard.tsx` | [[class-session]] |
 | `src/components/capture/BatchActions.tsx` | [[reading-batch]], [[reading-batch-flow]] |
-| `src/components/capture/QueueItem.tsx` | [[source-artifact]] |
+| `src/components/capture/ReadingQueue.tsx` | [[source-artifact]] |
 | `src/components/capture/Uploader.tsx` | [[source-artifact]] |
-| `src/components/export/ExportPanel.tsx` | [[deck-mapping]], [[export-anki]] |
+| `src/components/dashboard/DraftTray.tsx` | [[teacher-studio]] |
+| `src/components/export/ExportClient.tsx` | [[deck-mapping]], [[export-anki]] |
 | `src/components/feedback/FeedbackInbox.tsx` | [[feedback]], [[feedback-flow]] |
 | `src/components/feedback/FeedbackModal.tsx` | [[feedback]], [[feedback-flow]] |
 | `src/components/homework/DetailActions.tsx` | [[homework]], [[homework-flow]] |
 | `src/components/homework/HomeworkForm.tsx` | [[homework]], [[homework-flow]] |
 | `src/components/homework/upload.ts` | [[homework]], [[homework-flow]] |
 | `src/components/inbox/InboxClient.tsx` | [[approve-card]], [[card]] |
-| `src/components/lessons/NewLessonForm.tsx` | [[teacher-studio]] |
+| `src/components/lessons/EntryForm.tsx` | [[teacher-studio]] |
+| `src/components/lessons/LessonRows.tsx` | [[lesson]] |
+| `src/components/lessons/NewLesson.tsx` | [[lesson]], [[teacher-studio]] |
+| `src/components/lessons/PasteSheet.tsx` | [[teacher-studio]] |
 | `src/components/lessons/Studio.tsx` | [[content-entry]], [[teacher-studio]] |
+| `src/components/lessons/fields.ts` | [[teacher-studio]] |
 | `src/components/settings/SettingsForms.tsx` | [[course]] |
 | `src/db/schema.ts` | [[card]], [[class-session]], [[content-entry]], [[course]], [[deck-mapping]], [[export-job]], [[feedback]], [[homework]], [[invite]], [[lesson]], [[notification]], [[reading-batch]], [[source-artifact]], [[user]] |
 | `src/lib/anki/ankiconnect.ts` | [[card]], [[export-anki]] |

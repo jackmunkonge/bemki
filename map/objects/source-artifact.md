@@ -7,7 +7,7 @@ A screenshot of a Preply slide, uploaded for the Bemba course and read later in 
 - `src/db/schema.ts`: table `source_artifact`, enum `reading_status`
 - `src/app/actions/capture.ts`: presigned upload, confirm, delete, view URL
 - `src/components/capture/Uploader.tsx`
-- `src/components/capture/QueueItem.tsx`
+- `src/components/capture/ReadingQueue.tsx`
 - `src/app/(app)/capture/page.tsx`
 - `src/lib/storage/index.ts`
 

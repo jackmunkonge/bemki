@@ -9,7 +9,8 @@ One class on one date in one [[course]]. Holds [[content-entry]] rows and [[sour
 - `src/app/actions/lessons.ts`
 - `src/app/(app)/lessons/page.tsx`
 - `src/app/(app)/lessons/[id]/page.tsx`
-- `src/app/(app)/lessons/new/page.tsx`
+- `src/components/lessons/NewLesson.tsx`
+- `src/components/lessons/LessonRows.tsx`
 - `src/components/LessonTimeline.tsx`
 
 ## Used by

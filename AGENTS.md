@@ -18,7 +18,7 @@
 | Entry → suggested card | `src/lib/services/cards.ts`, field mapping in `src/lib/anki/cards.ts` |
 | Capture and reading batches | `src/app/actions/capture.ts`, `src/lib/batch/format.ts`, `src/lib/services/batches.ts` |
 | Card inbox, tags, dedupe | `src/app/(app)/inbox/`, `src/components/inbox/InboxClient.tsx`, `src/app/actions/cards.ts`, `src/lib/anki/dedupe.ts` |
-| Anki export (CSV, `.apkg`, AnkiConnect) | `src/lib/anki/csv.ts`, `src/lib/anki/apkg.ts`, `src/lib/anki/ankiconnect.ts` (browser), `src/app/actions/export.ts`, `src/components/export/ExportPanel.tsx` |
+| Anki export (CSV, `.apkg`, AnkiConnect) | `src/lib/anki/csv.ts`, `src/lib/anki/apkg.ts`, `src/lib/anki/ankiconnect.ts` (browser), `src/app/actions/export.ts`, `src/components/export/ExportClient.tsx` |
 | Deck mapping | `src/lib/services/decks.ts`, `saveDeckMapping` in `src/app/actions/export.ts` |
 | Classes and calendar feed | `src/lib/calendar/`, `src/lib/services/calendar.ts`, `src/app/actions/calendar.ts`, `src/app/cal/[file]/route.ts` (feed), `src/app/api/calendar/[id]/route.ts` (one class), `src/components/calendar/` |
 | Bug reports and feature requests | `src/components/feedback/FeedbackModal.tsx`, `src/app/actions/feedback.ts`, admin inbox in `src/app/(app)/feedback/` |
