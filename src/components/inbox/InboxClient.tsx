@@ -1,39 +1,28 @@
 'use client';
-import {
-  ActionIcon,
-  Anchor,
-  Autocomplete,
-  Badge,
-  Box,
-  Button,
-  Checkbox,
-  Group,
-  Menu,
-  Modal,
-  Paper,
-  Popover,
-  SegmentedControl,
-  Select,
-  Stack,
-  Switch,
-  TagsInput,
-  Text,
-  Textarea,
-  TextInput,
-  UnstyledButton,
-} from '@mantine/core';
-import { useMediaQuery } from '@mantine/hooks';
-import { notifications } from '@mantine/notifications';
-import { ArrowLeft, ArrowRight, Check, ChevronDown, Copy, FolderInput, Image as ImageIcon, Merge, Search, Tag, Trash2 } from 'lucide-react';
+import { Anchor, Badge, Button, Checkbox, Paper, SegmentedControl, Text, TextInput, UnstyledButton } from '@mantine/core';
+import { Check, ChevronRight, Search } from 'lucide-react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { useEffect, useMemo, useState, useTransition } from 'react';
-import { addTagsToCards, approveCards, deleteCards, mergeCards, setCardsDeck, setCardsNoteType, updateCard } from '@/app/actions/cards';
-import { CourseFlag } from '@/components/CourseFlag';
-import { EmptyState } from '@/components/EmptyState';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { addTagsToCards, approveCards, deleteCards, mergeCards, setCardsDeck, setCardsNoteType, unapproveCards, updateCard, type CardEdit } from '@/app/actions/cards';
+import { BackLink } from '@/components/links';
+import { PageHeader } from '@/components/PageHeader';
+import { CardPile, keysAreFree } from '@/components/pile/CardPile';
+import { PileCard } from '@/components/pile/PileCard';
+import pileClasses from '@/components/pile/pile.module.css';
+import { usePile } from '@/components/pile/usePile';
+import { Section } from '@/components/Section';
+import { toast } from '@/components/toast';
 import type { ContentType, CourseCode, NoteType } from '@/db/schema';
-import { NOTE_TYPES } from '@/lib/anki/cards';
-import { COURSE_FLAG } from '@/lib/courses';
+import { cardFace, isCloze } from '@/lib/anki/cards';
+import { formatShortDate } from '@/lib/dates';
 import { useI18n } from '@/lib/i18n/client';
+import { SPRING_MS } from '@/lib/motion';
+import { BulkBar } from './BulkBar';
+import { CardEditor } from './CardEditor';
+import { Filters, noFilters } from './Filters';
+import classes from './inbox.module.css';
+
+type Status = 'suggested' | 'approved' | 'exported';
 
 export type InboxCard = {
   id: string;
@@ -43,7 +32,7 @@ export type InboxCard = {
   noteType: NoteType;
   contentType: ContentType;
   deck: string;
-  status: 'suggested' | 'approved' | 'exported';
+  status: Status;
   courseCode: CourseCode;
   lessonId: string | null;
   lessonDate: string | null;
@@ -53,592 +42,412 @@ export type InboxCard = {
   /** When the card went to Anki, for "In Anki since …". */
   exportedOn: string | null;
   /** Other cards in the course with the same front, in any status. */
-  duplicates: { id: string; front: string; status: 'suggested' | 'approved' | 'exported' }[];
+  duplicates: { id: string; front: string; status: Status }[];
 };
 
 const COLLAPSED = 5;
+const TABS = { suggested: 'inbox.tabSuggested', approved: 'inbox.tabApproved', exported: 'inbox.tabExported' } as const;
+
+const editOf = (c: InboxCard): CardEdit => ({ front: c.front, back: c.back, notes: c.notes, noteType: c.noteType, deck: c.deck, tags: c.tags });
+
+export type CardError = 'cloze' | 'front' | null;
+export function cardError(c: Pick<InboxCard, 'front' | 'noteType'>): CardError {
+  if (!c.front.trim()) return 'front';
+  return c.noteType === 'cloze' && !isCloze(c.front) ? 'cloze' : null;
+}
 
 export function InboxClient({
-  cards: initial,
+  cards: server,
   status,
   counts,
   decks,
   tags,
-  initialCourse,
+  lesson,
 }: {
   cards: InboxCard[];
-  status: 'suggested' | 'approved' | 'exported';
-  counts: Partial<Record<string, number>>;
+  status: Status;
+  counts: Partial<Record<Status, number>>;
   decks: string[];
   tags: string[];
-  initialCourse: string | null;
+  /** The lesson the list is limited to, if any. */
+  lesson: string | null;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
-  const wide = useMediaQuery('(min-width: 62em)', true);
-  const [cards, setCards] = useState(initial);
   const [q, setQ] = useState('');
-  const [course, setCourse] = useState<string | null>(initialCourse);
-  const [noteType, setNoteType] = useState<string | null>(null);
-  const [tag, setTag] = useState<string | null>(null);
-  const [dupesOnly, setDupesOnly] = useState(false);
+  const [filters, setFilters] = useState(noFilters);
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [leaving, setLeaving] = useState<Set<string>>(new Set());
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
-  const [activeId, setActiveId] = useState<string | null>(null);
-  const [pending, start] = useTransition();
+  const [busy, setBusy] = useState(false);
+  const [merging, setMerging] = useState(false);
+  // What was typed here, on top of what the server sent.
+  const [edits, setEdits] = useState<Record<string, Partial<InboxCard>>>({});
+  // A saved change to a card in Anki moves it to Approved. It stays in this list until the page is left.
+  const [kept, setKept] = useState<{ card: InboxCard; at: number }[]>([]);
+  const lastSent = useRef(new Map<string, string>());
+  const saves = useRef(new Map<string, Promise<unknown>>());
 
-  useEffect(() => setCards(initial), [initial]);
+  const cards = useMemo(() => {
+    const all = [...server];
+    for (const k of kept) if (!all.some((c) => c.id === k.card.id)) all.splice(k.at, 0, k.card);
+    return all.map((c) => (edits[c.id] ? { ...c, ...edits[c.id] } : c));
+  }, [server, kept, edits]);
 
   const visible = useMemo(() => {
     const needle = q.trim().toLowerCase();
     return cards.filter(
       (c) =>
-        (!course || c.courseCode === course) &&
-        (!noteType || c.noteType === noteType) &&
-        (!tag || c.tags.includes(tag)) &&
-        (!dupesOnly || c.duplicates.length > 0) &&
+        (!filters.noteType || c.noteType === filters.noteType) &&
+        (!filters.tag || c.tags.includes(filters.tag)) &&
+        (!filters.duplicates || c.duplicates.length > 0) &&
         (!needle || `${c.front} ${c.back} ${c.notes} ${c.deck} ${c.tags.join(' ')}`.toLowerCase().includes(needle)),
     );
-  }, [cards, q, course, noteType, tag, dupesOnly]);
-  const dupeCount = cards.filter((c) => c.duplicates.length > 0).length;
+  }, [cards, q, filters]);
+
+  /** Saves what changed on a card. Resolves to a message when it can't be saved. */
+  const save = (card: InboxCard): Promise<string | undefined> => {
+    const before = saves.current.get(card.id);
+    const run = (async () => {
+      await before;
+      const was = server.find((c) => c.id === card.id) ?? kept.find((k) => k.card.id === card.id)?.card;
+      const edit = editOf(card);
+      // The server's copy can be a step behind, so compare with what was last sent.
+      const sent = lastSent.current.get(card.id) ?? (was ? JSON.stringify(editOf(was)) : null);
+      if (cardError(card) || !card.deck.trim() || sent === null || sent === JSON.stringify(edit)) return;
+      if (status === 'exported' && was) setKept((ks) => (ks.some((k) => k.card.id === card.id) ? ks : [...ks, { card: was, at: server.indexOf(was) }]));
+      const r = await updateCard(card.id, edit);
+      if (r.error) return t('common.somethingWrong');
+      lastSent.current.set(card.id, JSON.stringify(edit));
+    })();
+    saves.current.set(
+      card.id,
+      run.catch(() => undefined),
+    );
+    return run;
+  };
+
+  const pile = usePile({
+    cards: visible,
+    total: visible.length,
+    accept: async (c: InboxCard) => {
+      // The last field may still be saving, or not have lost focus yet.
+      const refused = await save(c);
+      if (refused) return refused;
+      return (await approveCards([c.id])).skipped ? t('inbox.clozeMissing') : undefined;
+    },
+    undo: async (c) => ((await unapproveCards([c.id])).restored ? undefined : t('inbox.restored')),
+    acceptedMessage: (c) => t('tray.approved', { front: cardFace(c).front }),
+  });
+  // The list keeps the lesson order; the pile has its own.
+  const live = new Set(pile.pile.map((c) => c.id));
+  const known = new Set(visible.map((c) => c.id));
+  const list = [...pile.pile.filter((c) => !known.has(c.id)), ...visible.filter((c) => live.has(c.id))];
+  const order = list.map((c) => c.id);
+  const active = pile.top;
+  const position = active ? order.indexOf(active.id) + 1 : 0;
+  const problem = active ? cardError(active) : null;
+  const canApprove = status === 'suggested' && !!active && !problem;
 
   const groups = useMemo(() => {
     const m = new Map<string, InboxCard[]>();
-    for (const c of visible) {
-      const key = c.lessonId ?? 'none';
-      m.set(key, [...(m.get(key) ?? []), c]);
-    }
+    for (const c of list) m.set(c.lessonId ?? 'none', [...(m.get(c.lessonId ?? 'none') ?? []), c]);
     return [...m.entries()];
-  }, [visible]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `list` is new on every render; its ids and texts are what matter
+  }, [order.join(), edits, server]);
 
-  // Wide screens always show a card in the editor; phones open it on tap.
-  const active = visible.find((c) => c.id === activeId) ?? (wide ? visible[0] : undefined);
-  const activeIndex = active ? visible.indexOf(active) : -1;
+  // On tablet and phone a card opens as its own page, so Back returns to the list.
+  const wanted = params.get('card');
+  const goTo = pile.goTo;
+  const arrived = useRef<string | null>(null);
+  useEffect(() => {
+    if (wanted && arrived.current !== wanted && order.includes(wanted)) goTo(wanted, order);
+    arrived.current = wanted;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a new address moves the pile
+  }, [wanted]);
+  const open = !!wanted && !!active;
+
+  const pick = (id: string) => {
+    if (matchMedia('(min-width: 62em)').matches) return pile.goTo(id, order);
+    const next = new URLSearchParams(params.toString());
+    next.set('card', id);
+    window.history.pushState(null, '', `${pathname}?${next}`);
+    window.scrollTo(0, 0);
+  };
+  const listHref = (() => {
+    const next = new URLSearchParams(params.toString());
+    next.delete('card');
+    return next.size ? `${pathname}?${next}` : pathname;
+  })();
 
   const setTab = (v: string) => {
     const next = new URLSearchParams(params.toString());
     if (v === 'suggested') next.delete('status');
     else next.set('status', v);
     next.delete('lesson');
-    router.replace(next.toString() ? `${pathname}?${next}` : pathname);
+    next.delete('card');
+    router.replace(next.size ? `${pathname}?${next}` : pathname, { scroll: false });
   };
 
-  /** Rows that leave the list fade out first, so it's clear where they went. */
-  const removeFromList = (ids: string[]) => {
-    setLeaving(new Set(ids));
-    setTimeout(() => {
-      setCards((cs) => cs.filter((c) => !ids.includes(c.id)));
-      setLeaving(new Set());
-      setSelected(new Set());
-      router.refresh();
-    }, 180);
-  };
-
-  const approve = (ids: string[], thenNext = false) =>
-    start(async () => {
-      const r = await approveCards(ids);
-      const msg = [t('inbox.approved', { count: r.approved })];
-      if (r.skipped) msg.push(t('inbox.skippedCloze', { count: r.skipped }));
-      notifications.show({ message: msg.join('. ') });
-      if (thenNext && active) {
-        const next = visible[activeIndex + 1] ?? visible[activeIndex - 1];
-        setActiveId(next && !ids.includes(next.id) ? next.id : null);
+  // Up and down move through the list, E edits the front, Ctrl or Cmd Z undoes, Escape clears the selection.
+  const keys = useRef<(e: KeyboardEvent) => void>(() => undefined);
+  useEffect(() => {
+    keys.current = (e) => {
+      const el = e.target as HTMLElement | null;
+      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && !el?.closest?.('input:not([type=checkbox]), textarea')) {
+        e.preventDefault();
+        return pile.undoLast();
       }
-      removeFromList(ids);
-    });
+      if (!keysAreFree(e) || !active) return;
+      if (e.key === 'Escape') return setSelected(new Set());
+      const by = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
+      if (by && order[position - 1 + by]) {
+        e.preventDefault();
+        pile.goTo(order[position - 1 + by], order);
+      }
+      if (e.key.toLowerCase() === 'e') {
+        e.preventDefault();
+        document.querySelector<HTMLElement>('[data-card-front]')?.focus();
+      }
+    };
+  });
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => keys.current(e);
+    window.addEventListener('keydown', on);
+    return () => window.removeEventListener('keydown', on);
+  }, []);
 
-  const remove = (ids: string[]) =>
-    start(async () => {
-      if (!confirm(t('common.confirmDelete'))) return;
+  const toggle = (ids: string[], on: boolean) => {
+    setSelected((s) => {
+      const next = new Set(s);
+      for (const id of ids) if (on) next.add(id);
+        else next.delete(id);
+      return next;
+    });
+  };
+  const chosen = list.filter((c) => selected.has(c.id)).map((c) => c.id);
+
+  /** Runs a change on the server, with one message for when it fails. */
+  const act = async (run: () => Promise<void>) => {
+    setBusy(true);
+    try {
+      await run();
+    } catch {
+      toast(t('common.notSaved'), { label: t('common.tryAgain'), onClick: () => void act(run) });
+    } finally {
+      setBusy(false);
+    }
+  };
+  const forget = (ids: string[]) => {
+    for (const id of ids) lastSent.current.delete(id);
+    setEdits((e) => Object.fromEntries(Object.entries(e).filter(([id]) => !ids.includes(id))));
+  };
+
+  const bulk = {
+    approve: () =>
+      act(async () => {
+        const r = await approveCards(chosen);
+        setSelected(new Set());
+        const text = [t('inbox.approved', { count: r.approved }), r.skipped ? t('inbox.skippedCloze', { count: r.skipped }) : null].filter(Boolean).join('. ');
+        toast(text, r.approved ? { label: t('common.undo'), onClick: () => void act(async () => void (await unapproveCards(chosen))) } : undefined);
+      }),
+    noteType: (nt: NoteType) =>
+      act(async () => {
+        await setCardsNoteType(chosen, nt);
+        forget(chosen);
+        toast(t('common.saved'));
+      }),
+    tag: (value: string) =>
+      act(async () => {
+        const r = await addTagsToCards(chosen, [value]);
+        forget(chosen);
+        toast(t('inbox.tagged', { count: r.changed }));
+      }),
+    deck: (deck: string) =>
+      act(async () => {
+        const r = await setCardsDeck(chosen, deck);
+        forget(chosen);
+        toast(t('inbox.movedToDeck', { count: r.changed }));
+      }),
+  };
+  const remove = (ids: string[]) => {
+    if (!confirm(t('common.confirmDelete'))) return;
+    void act(async () => {
       const r = await deleteCards(ids);
-      notifications.show({ message: t('inbox.deleted', { count: r.deleted }) });
-      removeFromList(ids);
+      setSelected(new Set());
+      setKept((ks) => ks.filter((k) => !ids.includes(k.card.id)));
+      toast(t('inbox.deleted', { count: r.deleted }));
+    });
+  };
+  const merge = (card: InboxCard) =>
+    act(async () => {
+      setMerging(true);
+      const ids = [card.id, ...card.duplicates.map((d) => d.id)];
+      const [r] = await Promise.all([mergeCards(ids), new Promise((done) => setTimeout(done, SPRING_MS))]).finally(() => setMerging(false));
+      forget(ids);
+      toast(t('inbox.merged', { count: r.merged }));
     });
 
-  const bulkNoteType = (nt: NoteType) =>
-    start(async () => {
-      const ids = [...selected];
-      await setCardsNoteType(ids, nt);
-      setCards((cs) => cs.map((c) => (ids.includes(c.id) && (nt !== 'cloze' || /\{\{c\d+::/.test(c.front)) ? { ...c, noteType: nt } : c)));
-      router.refresh();
-    });
-
-  const bulkTag = (value: string) =>
-    start(async () => {
-      const ids = [...selected];
-      const r = await addTagsToCards(ids, [value]);
-      setCards((cs) => cs.map((c) => (ids.includes(c.id) && !c.tags.includes(value) ? { ...c, tags: [...c.tags, value] } : c)));
-      notifications.show({ message: t('inbox.tagged', { count: r.changed }) });
-      router.refresh();
-    });
-
-  const bulkDeck = (deck: string) =>
-    start(async () => {
-      const ids = [...selected];
-      const r = await setCardsDeck(ids, deck);
-      setCards((cs) => cs.map((c) => (ids.includes(c.id) ? { ...c, deck } : c)));
-      notifications.show({ message: t('inbox.movedToDeck', { count: r.changed }) });
-      router.refresh();
-    });
-
-  const merge = (ids: string[]) =>
-    start(async () => {
-      const r = await mergeCards(ids);
-      notifications.show({ message: t('inbox.merged', { count: r.merged }) });
-      setActiveId(r.keptId ?? null);
-      router.refresh();
-    });
-
-  const allSelected = visible.length > 0 && visible.every((c) => selected.has(c.id));
-
-  const editor = active ? (
-    <CardEditor
-      key={active.id}
-      card={active}
-      index={activeIndex}
-      total={visible.length}
-      decks={decks}
-      onPrev={() => setActiveId(visible[activeIndex - 1]?.id ?? active.id)}
-      onNext={() => setActiveId(visible[activeIndex + 1]?.id ?? active.id)}
-      onSaved={(c) => setCards((cs) => cs.map((x) => (x.id === c.id ? c : x)))}
-      onApprove={status === 'suggested' ? () => approve([active.id], true) : undefined}
-      onRemove={status !== 'exported' ? () => remove([active.id]) : undefined}
-      onMerge={active.duplicates.length ? () => merge([active.id, ...active.duplicates.map((d) => d.id)]) : undefined}
-      busy={pending}
-    />
-  ) : null;
+  const waiting = (counts.suggested ?? 0) + (status === 'suggested' ? pile.count - visible.length : 0);
+  const count = (s: Status) => (s === 'suggested' ? waiting : (counts[s] ?? 0));
+  const oldest = status === 'suggested' ? list.map((c) => c.lessonDate).filter((d) => d !== null).sort()[0] : undefined;
+  const summary = lesson
+    ? t('inbox.lessonOnly', { count: list.length, date: lesson })
+    : !waiting
+      ? t('inbox.subtitleClear')
+      : oldest
+        ? t('inbox.oldestFrom', { count: waiting, date: formatShortDate(oldest, locale) })
+        : t('inbox.subtitle', { count: waiting });
 
   return (
-    <>
-      <Group justify="space-between" gap={12} mb={16}>
-        <SegmentedControl
-          value={status}
-          onChange={setTab}
-          styles={{ root: { background: 'var(--bemki-sunken)' } }}
-          data={(['suggested', 'approved', 'exported'] as const).map((s) => ({
-            value: s,
-            label: (
-              <Group gap={6} wrap="nowrap" justify="center">
-                <span>{t(`status.${s}`)}</span>
-                <Text span fz="xs" c="dimmed" className="tabular">
-                  {counts[s] ?? 0}
-                </Text>
-              </Group>
-            ),
-          }))}
-        />
-        <Group gap={8} wrap="wrap">
-          <TextInput
-            placeholder={t('inbox.search')}
-            leftSection={<Search size={16} strokeWidth={1.5} />}
-            value={q}
-            onChange={(e) => setQ(e.currentTarget.value)}
-            w={{ base: '100%', xs: 200 }}
-          />
-          <Select
-            placeholder={t('inbox.allCourses')}
-            data={(['pt-br', 'bemba'] as const).map((c) => ({ value: c, label: `${COURSE_FLAG[c]} ${t(`courses.${c}`)}` }))}
-            value={course}
-            onChange={setCourse}
-            clearable
-            w={170}
-          />
-          {tags.length > 0 && (
-            <Select placeholder={t('inbox.allTags')} data={tags} value={tag} onChange={setTag} clearable searchable w={150} leftSection={<Tag size={14} strokeWidth={1.5} />} />
-          )}
-          <Select
-            placeholder={t('inbox.allNoteTypes')}
-            data={NOTE_TYPES.map((n) => ({ value: n, label: t(`noteType.${n}`) }))}
-            value={noteType}
-            onChange={setNoteType}
-            clearable
-            w={210}
-          />
-          {dupeCount > 0 && (
-            <Switch
-              color="bemki"
-              checked={dupesOnly}
-              onChange={(e) => setDupesOnly(e.currentTarget.checked)}
-              label={`${t('inbox.showDuplicates')} · ${dupeCount}`}
-              styles={{ root: { alignSelf: 'center' } }}
-            />
-          )}
-        </Group>
-      </Group>
+    <div className={classes.page} data-open={open || undefined}>
+      <div className={classes.listHead}>
+        <PageHeader title={t('inbox.title')} subtitle={summary} back={lesson ? <BackLink href="/inbox">{t('inbox.allCards')}</BackLink> : undefined} />
+      </div>
+      {active && (
+        <div className={classes.cardHead}>
+          <PageHeader title={t('inbox.cardOf', { n: position, total: list.length })} subtitle={active.lessonLabel} back={<BackLink href={listHref}>{t('inbox.title')}</BackLink>} />
+        </div>
+      )}
 
-      {visible.length === 0 ? (
-        <Paper>
-          <EmptyState text={status === 'suggested' && cards.length === 0 ? t('inbox.emptySuggested') : t('inbox.empty')} />
+      {chosen.length > 0 ? (
+        <BulkBar count={chosen.length} status={status} decks={decks} tags={tags} busy={busy} onApprove={bulk.approve} onNoteType={bulk.noteType} onTag={bulk.tag} onDeck={bulk.deck} onDelete={() => remove(chosen)} />
+      ) : (
+        <div className={classes.filters}>
+          <SegmentedControl
+            value={status}
+            onChange={setTab}
+            className={classes.tabs}
+            data={(Object.keys(TABS) as Status[]).map((s) => ({
+              value: s,
+              label: (
+                <span className="tabular">
+                  {t(TABS[s])}
+                  <span className={s === status ? undefined : classes.wideOnly}> {count(s)}</span>
+                </span>
+              ),
+            }))}
+          />
+          <TextInput className={classes.search} placeholder={t('inbox.search')} aria-label={t('inbox.search')} leftSection={<Search size={16} strokeWidth={1.5} />} value={q} onChange={(e) => setQ(e.currentTarget.value)} />
+          <Filters value={filters} onChange={setFilters} tags={tags} duplicates={cards.filter((c) => c.duplicates.length > 0).length} />
+        </div>
+      )}
+
+      {!active ? (
+        <Paper p={12}>
+          <div className={`${pileClasses.tray} ${classes.empty} bemki-fade`}>
+            <Text c="dimmed">{status === 'suggested' && cards.length === 0 ? t('inbox.emptySuggested') : t('inbox.empty')}</Text>
+            {status === 'suggested' && cards.length === 0 && (counts.approved ?? 0) > 0 && (
+              <Anchor component="button" onClick={() => router.push('/export')}>
+                {t('inbox.toExport')}
+              </Anchor>
+            )}
+          </div>
         </Paper>
       ) : (
-        <Box className="inbox-grid">
-          <Paper p={0} style={{ overflow: 'hidden' }}>
-            <Group
-              px={16}
-              py={10}
-              gap={12}
-              justify="space-between"
-              wrap="nowrap"
-              style={{ borderBottom: '1px solid var(--bemki-line)', background: selected.size ? 'var(--bemki-accent-soft)' : undefined, minHeight: 52 }}
-            >
-              <Group gap={12} wrap="nowrap">
-                <Checkbox
-                  aria-label={t('inbox.selectAll')}
-                  checked={allSelected}
-                  indeterminate={selected.size > 0 && !allSelected}
-                  onChange={() => setSelected(allSelected ? new Set() : new Set(visible.map((c) => c.id)))}
-                  color="bemki"
-                />
-                <Text fz="sm" c={selected.size ? 'bemki.8' : 'dimmed'}>
-                  {selected.size ? t('inbox.selected', { count: selected.size }) : t('inbox.selectAll')}
-                </Text>
-                {selected.size > 0 && (
-                  <>
-                    <Menu shadow="md" position="bottom-start">
-                      <Menu.Target>
-                        <Button variant="subtle" color="gray" c="var(--bemki-ink)" size="compact-sm" rightSection={<ChevronDown size={14} strokeWidth={1.5} />}>
-                          {t('inbox.setNoteType')}
-                        </Button>
-                      </Menu.Target>
-                      <Menu.Dropdown>
-                        {NOTE_TYPES.map((n) => (
-                          <Menu.Item key={n} onClick={() => bulkNoteType(n)}>
-                            {t(`noteType.${n}`)}
-                          </Menu.Item>
-                        ))}
-                      </Menu.Dropdown>
-                    </Menu>
-                    <BulkInput icon={<Tag size={14} strokeWidth={1.5} />} label={t('inbox.addTag')} title={t('inbox.addTagTitle')} data={tags} onSubmit={bulkTag} />
-                    <BulkInput icon={<FolderInput size={14} strokeWidth={1.5} />} label={t('inbox.moveToDeck')} title={t('inbox.moveToDeckTitle')} data={decks} onSubmit={bulkDeck} />
-                    {status !== 'exported' && (
-                      <Button variant="subtle" color="gray" c="var(--bemki-ink)" size="compact-sm" leftSection={<Trash2 size={14} strokeWidth={1.5} />} onClick={() => remove([...selected])}>
-                        {t('inbox.remove')}
-                      </Button>
-                    )}
-                  </>
-                )}
-              </Group>
-              {status === 'suggested' && selected.size > 0 && (
-                <Button size="compact-md" h={32} leftSection={<Check size={16} strokeWidth={1.5} />} onClick={() => approve([...selected])} loading={pending}>
-                  {t('inbox.approveSelected', { count: selected.size })}
-                </Button>
-              )}
-            </Group>
-
-            {groups.map(([key, items], gi) => {
-              const open = expanded.has(key) || items.length <= COLLAPSED + 1;
-              const shown = open ? items : items.slice(0, COLLAPSED);
-              const first = items[0];
+        <div className={classes.grid}>
+          <div className={classes.list}>
+            {groups.map(([key, items]) => {
+              const all = expanded.has(key) || items.length <= COLLAPSED + 1 || items.findIndex((c) => c.id === active.id) >= COLLAPSED;
+              const ids = items.map((c) => c.id);
+              const every = ids.every((id) => selected.has(id));
               return (
-                <Box key={key} style={{ borderTop: gi ? '1px solid var(--bemki-line)' : undefined }}>
-                  <Group justify="space-between" px={16} pt={12} pb={4}>
-                    <Group gap={8}>
-                      <Text fz="sm" fw={600}>
-                        {first.lessonLabel || '—'}
-                      </Text>
-                      <CourseFlag code={first.courseCode} title={t(`courses.${first.courseCode}`)} />
-                    </Group>
-                    <Text fz="xs" c="dimmed" className="tabular">
-                      {t('inbox.groupCards', { count: items.length })}
-                    </Text>
-                  </Group>
-                  {shown.map((c) => (
-                    <Group
-                      key={c.id}
-                      px={16}
-                      py={8}
-                      gap={12}
-                      wrap="nowrap"
-                      align="flex-start"
-                      className={leaving.has(c.id) ? 'bemki-leaving' : 'row-hover'}
-                      style={{ background: active?.id === c.id && wide ? 'var(--bemki-sunken)' : undefined, cursor: 'pointer' }}
-                      onClick={() => setActiveId(c.id)}
-                    >
-                      <Checkbox
-                        mt={4}
-                        color="bemki"
-                        aria-label={c.front}
-                        checked={selected.has(c.id)}
-                        onClick={(e) => e.stopPropagation()}
-                        onChange={() => {
-                          const next = new Set(selected);
-                          if (next.has(c.id)) next.delete(c.id);
-                          else next.add(c.id);
-                          setSelected(next);
-                        }}
-                      />
-                      <Box style={{ flex: 1, minWidth: 0 }}>
-                        <Text fz="sm">{c.front}</Text>
-                        <Text fz="xs" c="dimmed" lineClamp={2}>
-                          {c.back}
-                        </Text>
-                      </Box>
-                      {c.duplicates.length > 0 && (
-                        <Badge variant="outline" mt={2} leftSection={<Copy size={10} strokeWidth={1.5} />} style={{ flexShrink: 0 }}>
-                          {t('inbox.duplicateBadge')}
-                        </Badge>
-                      )}
-                      <Text fz="xs" c="dimmed" mt={2} visibleFrom="sm" style={{ whiteSpace: 'nowrap' }}>
-                        {t(`noteType.${c.noteType}`)}
-                      </Text>
-                      {c.source && <ImageIcon size={14} strokeWidth={1.5} color="var(--bemki-ink-subtle)" style={{ marginTop: 4, flexShrink: 0 }} />}
-                    </Group>
-                  ))}
-                  {!open && (
-                    <Anchor component="button" px={16} pb={12} pt={4} display="block" fz="sm" onClick={() => setExpanded(new Set(expanded).add(key))}>
-                      {t('inbox.showMore', { count: items.length - COLLAPSED })}
+                <Section
+                  key={key}
+                  title={items[0].lessonLabel || t('inbox.title')}
+                  description={t('inbox.groupCards', { count: items.length })}
+                  right={
+                    <Anchor component="button" onClick={() => toggle(ids, !every)}>
+                      {every ? t('inbox.clearSelection') : t('inbox.selectAll')}
                     </Anchor>
-                  )}
-                  {open && <Box h={8} />}
-                </Box>
+                  }
+                >
+                  <div className={classes.rows}>
+                    {(all ? items : items.slice(0, COLLAPSED)).map((c) => (
+                      <Row key={c.id} card={c} active={c.id === active.id} selected={selected.has(c.id)} onSelect={(on) => toggle([c.id], on)} onOpen={() => pick(c.id)} />
+                    ))}
+                    {!all && (
+                      <Anchor component="button" className={classes.more} onClick={() => setExpanded(new Set(expanded).add(key))}>
+                        {t('inbox.showMore', { count: items.length - COLLAPSED })}
+                      </Anchor>
+                    )}
+                  </div>
+                </Section>
               );
             })}
-          </Paper>
+          </div>
 
-          {wide ? (
-            <Box style={{ position: 'sticky', top: 92, alignSelf: 'start' }}>{editor}</Box>
-          ) : (
-            <Modal opened={!!activeId && !!active} onClose={() => setActiveId(null)} fullScreen title={t('inbox.title')} transitionProps={{ transition: 'fade', duration: 150 }}>
-              {editor}
-            </Modal>
-          )}
-        </Box>
-      )}
-      <style>{`
-        .inbox-grid { display: grid; gap: 24px; grid-template-columns: 1fr; align-items: start; }
-        @media (min-width: 62em) { .inbox-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 0.85fr); } }
-      `}</style>
-    </>
-  );
-}
-
-function CardEditor({
-  card,
-  index,
-  total,
-  decks,
-  onPrev,
-  onNext,
-  onSaved,
-  onApprove,
-  onRemove,
-  onMerge,
-  busy,
-}: {
-  card: InboxCard;
-  index: number;
-  total: number;
-  decks: string[];
-  onPrev: () => void;
-  onNext: () => void;
-  onSaved: (c: InboxCard) => void;
-  onApprove?: () => void;
-  onRemove?: () => void;
-  onMerge?: () => void;
-  busy: boolean;
-}) {
-  const { t } = useI18n();
-  const router = useRouter();
-  const [v, setV] = useState({ front: card.front, back: card.back, notes: card.notes, noteType: card.noteType, deck: card.deck, tags: card.tags });
-  const [saving, start] = useTransition();
-  const [error, setError] = useState<string | null>(null);
-  const dirty =
-    v.front !== card.front || v.back !== card.back || v.notes !== card.notes || v.noteType !== card.noteType || v.deck !== card.deck || v.tags.join('\u0000') !== card.tags.join('\u0000');
-  const cloze = v.noteType === 'cloze';
-  const lang = t(`courses.${card.courseCode}`);
-  const translated = ['vocab', 'phrase', 'idiom'].includes(card.contentType);
-
-  const save = (then?: () => void) =>
-    start(async () => {
-      setError(null);
-      if (dirty) {
-        const r = await updateCard(card.id, v);
-        if (r.error) {
-          setError(r.error === 'cloze' ? t('inbox.clozeMissing') : t('common.somethingWrong'));
-          return;
-        }
-        onSaved({ ...card, ...v, status: card.status === 'exported' ? 'approved' : card.status });
-        if (!then) notifications.show({ message: t('common.saved') });
-        router.refresh();
-      }
-      then?.();
-    });
-
-  return (
-    <Paper p={{ base: 0, md: 20 }} withBorder={undefined} className="card-editor">
-      <Stack gap={16}>
-        <Group justify="space-between" wrap="nowrap" align="flex-start">
-          <Box>
-            <Text fw={600}>{t('inbox.cardOf', { n: index + 1, total })}</Text>
-            <Text fz="xs" c="dimmed">
-              {[card.lessonLabel, lang, card.source?.readOn ? t('inbox.readOn', { date: card.source.readOn }) : null].filter(Boolean).join(' · ')}
-            </Text>
-          </Box>
-          <Group gap={8} wrap="nowrap">
-            <ActionIcon variant="default" aria-label={t('inbox.prev')} onClick={onPrev} disabled={index <= 0}>
-              <ArrowLeft size={16} strokeWidth={1.5} />
-            </ActionIcon>
-            <ActionIcon variant="default" aria-label={t('inbox.next')} onClick={onNext} disabled={index >= total - 1}>
-              <ArrowRight size={16} strokeWidth={1.5} />
-            </ActionIcon>
-          </Group>
-        </Group>
-
-        <Group gap={12} align="stretch" wrap="nowrap" className="editor-preview">
-          <Box p={16} style={{ flex: 1, borderRadius: 8, background: 'var(--bemki-sunken)', display: 'grid', placeItems: 'center', minWidth: 0 }}>
-            <Box w="100%" maw={220} p={12} style={{ background: 'var(--bemki-surface)', borderRadius: 6, boxShadow: 'var(--bemki-float)', border: '1px solid var(--bemki-line)' }}>
-              <Group justify="space-between" wrap="nowrap" pb={6} style={{ borderBottom: '1.5px solid var(--bemki-accent)' }}>
-                <Text fz="sm" fw={600} truncate>
-                  {v.front.replace(/\{\{c\d+::(.*?)(::.*?)?\}\}/g, '[…]')}
-                </Text>
-                <Text fz={11}>{COURSE_FLAG[card.courseCode]}</Text>
-              </Group>
-              <Text fz="xs" c="dimmed" mt={8} lineClamp={3}>
-                {cloze ? v.front.replace(/\{\{c\d+::(.*?)(::.*?)?\}\}/g, '$1') : v.back}
+          <Paper className={classes.panel}>
+            <div className={`${pileClasses.tray} ${classes.tray}`}>
+              <Text fz="xs" lh="16px" c="dimmed" className="tabular">
+                {t('inbox.cardOf', { n: position, total: list.length })}
               </Text>
-            </Box>
-          </Box>
-          {card.source && (
-            <Stack gap={4} style={{ flex: 1, minWidth: 0 }}>
-              <UnstyledButton component="a" href={card.source.url} target="_blank" rel="noreferrer" style={{ borderRadius: 8, overflow: 'hidden', border: '1px solid var(--bemki-line)', aspectRatio: '16 / 10', background: 'var(--bemki-sunken)' }}>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={card.source.url} alt={t('inbox.fromScreenshot')} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
-              </UnstyledButton>
-              <Group justify="space-between">
-                <Text fz="xs" c="dimmed">
-                  {t('inbox.slideOf', { n: card.source.n, total: card.source.total })}
-                </Text>
-                <Anchor href={card.source.url} target="_blank" rel="noreferrer" fz="xs">
-                  {t('inbox.fullSize')}
-                </Anchor>
-              </Group>
-            </Stack>
-          )}
-        </Group>
-
-        {card.status === 'exported' && (
-          <Text fz="xs" c="dimmed">
-            {[card.exportedOn ? t('inbox.inAnkiSince', { date: card.exportedOn }) : null, t('inbox.exportedNote')].filter(Boolean).join('. ')}
-          </Text>
-        )}
-
-        {onMerge && (
-          <Paper p={12} bg="var(--bemki-sunken)" withBorder={false}>
-            <Group justify="space-between" wrap="nowrap" align="flex-start" gap={12}>
-              <Box style={{ minWidth: 0 }}>
-                <Text fz="sm" fw={600}>
-                  {t('inbox.duplicateOf', { count: card.duplicates.length })}
-                </Text>
-                {card.duplicates.map((d) => (
-                  <Text key={d.id} fz="xs" c="dimmed" truncate>
-                    {d.front} · {t(`status.${d.status}`)}
-                  </Text>
-                ))}
-                <Text fz="xs" c="dimmed" mt={4}>
-                  {t('inbox.mergeHint')}
-                </Text>
-              </Box>
-              <Button variant="light" size="compact-sm" leftSection={<Merge size={14} strokeWidth={1.5} />} onClick={onMerge} loading={busy} style={{ flexShrink: 0 }}>
-                {t('inbox.merge')}
-              </Button>
-            </Group>
+              <CardPile pile={pile} label={t('tray.pile')} canAccept={canApprove} gather={merging} render={(c) => <PileCard front={c.front} back={c.back} noteType={c.noteType} code={c.courseCode} />} />
+            </div>
+            <CardEditor
+              key={active.id}
+              card={active}
+              problem={problem}
+              decks={decks}
+              onChange={(edit) => setEdits((e) => ({ ...e, [active.id]: { ...e[active.id], ...edit } }))}
+              onSave={(edit) =>
+                void act(async () => {
+                  const refused = await save({ ...active, ...edit });
+                  if (refused) toast(refused);
+                })
+              }
+              onMerge={active.duplicates.length ? () => void merge(active) : undefined}
+              merging={merging}
+            />
+            <div className={classes.actions}>
+              {status !== 'exported' && active.status !== 'exported' && (
+                <Button className={classes.remove} variant="subtle" color="gray" c="var(--bemki-ink)" onClick={() => remove([active.id])} disabled={busy}>
+                  {t('inbox.remove')}
+                </Button>
+              )}
+              {status === 'suggested' && (
+                <>
+                  <Button className={classes.act} variant="subtle" color="gray" c="var(--bemki-ink)" onClick={pile.skip} disabled={pile.pile.length < 2}>
+                    {t('tray.skip')}
+                  </Button>
+                  <ApproveButton onClick={pile.accept} disabled={!canApprove} />
+                </>
+              )}
+            </div>
           </Paper>
-        )}
-
-        {cloze ? (
-          <>
-            <Textarea label={t('inbox.clozeText')} autosize minRows={2} value={v.front} onChange={(e) => setV({ ...v, front: e.currentTarget.value })} />
-            <TextInput label={t('inbox.backExtra')} value={v.back} onChange={(e) => setV({ ...v, back: e.currentTarget.value })} />
-          </>
-        ) : (
-          <>
-            <TextInput label={translated ? t('inbox.frontLang', { lang }) : t('inbox.front')} value={v.front} onChange={(e) => setV({ ...v, front: e.currentTarget.value })} />
-            <TextInput label={translated ? t('inbox.backLang', { lang: t('inbox.english') }) : t('inbox.back')} value={v.back} onChange={(e) => setV({ ...v, back: e.currentTarget.value })} />
-          </>
-        )}
-        <Textarea label={t('inbox.notes')} autosize minRows={2} value={v.notes} onChange={(e) => setV({ ...v, notes: e.currentTarget.value })} />
-        <Group grow gap={12} align="flex-start">
-          <Select
-            label={t('inbox.noteType')}
-            data={NOTE_TYPES.map((n) => ({ value: n, label: t(`noteType.${n}`) }))}
-            value={v.noteType}
-            allowDeselect={false}
-            onChange={(x) => x && setV({ ...v, noteType: x as NoteType })}
-          />
-          <Autocomplete label={t('inbox.deck')} data={decks} value={v.deck} onChange={(x) => setV({ ...v, deck: x })} />
-        </Group>
-        <TagsInput
-          label={t('inbox.tags')}
-          placeholder={t('inbox.tagsPlaceholder')}
-          value={v.tags}
-          onChange={(tags) => setV({ ...v, tags: [...new Set(tags.map((x) => x.trim().replace(/\s+/g, '_')).filter(Boolean))] })}
-          clearable
-        />
-        {error && (
-          <Text fz="sm" c="var(--bemki-error)">
-            {error}
-          </Text>
-        )}
-        <Group justify="space-between">
-          {onRemove ? (
-            <Button variant="subtle" color="red" c="var(--bemki-error)" leftSection={<Trash2 size={16} strokeWidth={1.5} />} onClick={onRemove} disabled={busy}>
-              {t('inbox.remove')}
-            </Button>
-          ) : (
-            <span />
-          )}
-          <Group gap={8}>
-            {dirty && (
-              <Button variant="subtle" onClick={() => save()} loading={saving}>
-                {t('common.save')}
-              </Button>
-            )}
-            {onApprove && (
-              <Button variant="light" leftSection={<Check size={16} strokeWidth={1.5} />} onClick={() => save(onApprove)} loading={saving || busy}>
-                {t('inbox.approveNext')}
-              </Button>
-            )}
-          </Group>
-        </Group>
-      </Stack>
-    </Paper>
+        </div>
+      )}
+    </div>
   );
 }
 
-/** A small popover with one field, for bulk "Add tag" and "Move to deck". */
-function BulkInput({ icon, label, title, data, onSubmit }: { icon: React.ReactNode; label: string; title: string; data: string[]; onSubmit: (v: string) => void }) {
+function ApproveButton({ onClick, disabled }: { onClick: () => void; disabled: boolean }) {
   const { t } = useI18n();
-  const [opened, setOpened] = useState(false);
-  const [value, setValue] = useState('');
-  const submit = () => {
-    if (!value.trim()) return;
-    onSubmit(value.trim());
-    setValue('');
-    setOpened(false);
-  };
   return (
-    <Popover opened={opened} onChange={setOpened} position="bottom-start" shadow="md" trapFocus>
-      <Popover.Target>
-        <Button variant="subtle" color="gray" c="var(--bemki-ink)" size="compact-sm" leftSection={icon} onClick={() => setOpened((o) => !o)}>
-          {label}
-        </Button>
-      </Popover.Target>
-      <Popover.Dropdown>
-        <Stack gap={8} w={240}>
-          <Text fz="sm" fw={600}>
-            {title}
-          </Text>
-          <Autocomplete data={data} value={value} onChange={setValue} onKeyDown={(e) => e.key === 'Enter' && submit()} comboboxProps={{ withinPortal: false }} />
-          <Group justify="flex-end">
-            <Button size="compact-sm" variant="light" onClick={submit} disabled={!value.trim()}>
-              {t('common.save')}
-            </Button>
-          </Group>
-        </Stack>
-      </Popover.Dropdown>
-    </Popover>
+    <Button className={classes.act} leftSection={<Check size={16} strokeWidth={1.5} />} onClick={onClick} disabled={disabled}>
+      {t('tray.approve')}
+    </Button>
+  );
+}
+
+function Row({ card: c, active, selected, onSelect, onOpen }: { card: InboxCard; active: boolean; selected: boolean; onSelect: (on: boolean) => void; onOpen: () => void }) {
+  const { t } = useI18n();
+  const face = cardFace(c);
+  // A correction reads better the right way round: the correct version, then what was said.
+  const correction = c.contentType === 'correction' && c.noteType !== 'cloze' && !!c.back;
+  const badge = c.duplicates.length ? t('inbox.duplicateBadge') : correction ? t('contentType.correction') : c.noteType === 'cloze' ? t('contentType.cloze') : null;
+  return (
+    <div className={classes.row} data-active={active || undefined}>
+      <Checkbox color="bemki" aria-label={t('inbox.selectCard', { front: face.front })} checked={selected} onChange={(e) => onSelect(e.currentTarget.checked)} className={classes.check} />
+      <UnstyledButton className={classes.open} onClick={onOpen} aria-current={active || undefined}>
+        <span className={classes.words}>
+          <span className={classes.front}>{correction ? c.back : face.front}</span>
+          <span className={classes.back}>{correction ? t('inbox.was', { text: c.front }) : c.noteType === 'cloze' ? c.back || face.back : c.back}</span>
+        </span>
+        {badge && <Badge style={{ flexShrink: 0 }}>{badge}</Badge>}
+        <ChevronRight size={16} strokeWidth={1.5} className={classes.chevron} />
+      </UnstyledButton>
+    </div>
   );
 }

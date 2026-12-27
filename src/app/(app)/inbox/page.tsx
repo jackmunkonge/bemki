@@ -1,26 +1,32 @@
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
+import { SwitchToClass } from '@/components/ClassSwitcher';
 import { InboxClient, type InboxCard } from '@/components/inbox/InboxClient';
-import { PageHeader } from '@/components/PageHeader';
 import { db, schema } from '@/db';
 import { duplicateGroups } from '@/lib/anki/dedupe';
 import { formatShortDate, isoDateOf } from '@/lib/dates';
 import { timeZone } from '@/lib/time-zone';
 import { getI18n } from '@/lib/i18n/server';
 import { storage } from '@/lib/storage';
-import { requireStudent, userCourses } from '@/lib/session';
+import { classScope } from '@/lib/services/classes';
+import { requireStudent } from '@/lib/session';
 
 export const metadata = { title: 'Card inbox' };
 
 const STATUSES = ['suggested', 'approved', 'exported'] as const;
 type Status = (typeof STATUSES)[number];
 
-export default async function InboxPage({ searchParams }: { searchParams: Promise<{ status?: string; lesson?: string; course?: string }> }) {
+export default async function InboxPage({ searchParams }: { searchParams: Promise<{ status?: string; lesson?: string }> }) {
   const tz = await timeZone();
   const user = await requireStudent();
   const { t, locale } = await getI18n(user.locale);
   const sp = await searchParams;
   const status: Status = STATUSES.includes(sp.status as Status) ? (sp.status as Status) : 'suggested';
-  const courseIds = (await userCourses(user.id)).map((c) => c.id);
+  const { classes, courseIds } = await classScope(user);
+  const [lesson] = sp.lesson
+    ? await db.select({ date: schema.lesson.date, courseId: schema.lesson.courseId }).from(schema.lesson).where(and(eq(schema.lesson.id, sp.lesson), inArray(schema.lesson.courseId, classes.map((c) => c.id))))
+    : [];
+  // A link to the other class's lesson switches class by itself.
+  const other = lesson && !courseIds.includes(lesson.courseId) ? classes.find((c) => c.id === lesson.courseId) : undefined;
 
   const counts = Object.fromEntries(
     (
@@ -96,19 +102,21 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
       ? { url: urls.get(artifact.id)!, ...(slidePos.get(artifact.id) ?? { n: 1, total: 1 }), readOn: artifact.readAt ? formatShortDate(isoDateOf(artifact.readAt, tz), locale) : null }
       : null,
   }));
-  const decks = (await db.selectDistinct({ deck: schema.card.deck }).from(schema.card).orderBy(schema.card.deck)).map((d) => d.deck);
+  const decks = (await db.selectDistinct({ deck: schema.card.deck }).from(schema.card).where(inArray(schema.card.courseId, courseIds)).orderBy(schema.card.deck)).map((d) => d.deck);
   const tags = [...new Set(rows.flatMap((r) => r.card.tags))].sort();
-
-  const suggested = counts.suggested ?? 0;
-  const oldest = status === 'suggested' ? cards.filter((c) => c.lessonDate).map((c) => c.lessonDate!).sort()[0] : undefined;
 
   return (
     <>
-      <PageHeader
-        title={t('inbox.title')}
-        subtitle={suggested ? (oldest ? t('inbox.oldestFrom', { count: suggested, date: formatShortDate(oldest, locale) }) : t('inbox.subtitle', { count: suggested })) : t('inbox.subtitleClear')}
+      {other && <SwitchToClass code={other.code} name={other.name ?? t(`courses.${other.code}`)} />}
+      <InboxClient
+        key={`${status}:${sp.lesson ?? ''}`}
+        cards={cards}
+        status={status}
+        counts={counts}
+        decks={decks}
+        tags={tags}
+        lesson={lesson ? formatShortDate(lesson.date, locale) : null}
       />
-      <InboxClient key={`${status}:${sp.lesson ?? ''}`} cards={cards} status={status} counts={counts} decks={decks} tags={tags} initialCourse={sp.course ?? null} />
     </>
   );
 }
