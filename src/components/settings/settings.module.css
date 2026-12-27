@@ -1,0 +1,55 @@
+.single {
+  max-width: 640px;
+}
+.course {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.course + .course {
+  margin-top: 4px;
+}
+.person {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.people {
+  display: flex;
+  flex-direction: column;
+}
+.people > * {
+  padding: 12px 0;
+}
+.people > :last-child {
+  padding-bottom: 0;
+}
+.people > * + * {
+  border-top: 1px solid var(--bemki-line);
+}
+.avatar {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 99px;
+  background: var(--bemki-sunken);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+}
+.copy {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+.copy > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+.copy textarea {
+  padding-block: 9px;
+  overflow-wrap: anywhere;
+  resize: none;
+}

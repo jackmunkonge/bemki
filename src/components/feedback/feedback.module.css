@@ -1,0 +1,149 @@
+/* Sending */
+.attach {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.attachButtons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.recorderDock {
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+.recorder {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 8px 8px 16px;
+  border-radius: 12px;
+  background: var(--bemki-surface);
+  box-shadow: var(--bemki-lifted);
+  font-size: 14px;
+  line-height: 20px;
+  pointer-events: auto;
+}
+.recDot {
+  width: 8px;
+  height: 8px;
+  border-radius: 99px;
+  background: var(--bemki-error);
+}
+
+/* The inbox */
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: var(--page-gap);
+}
+.bar .filterButton {
+  --button-bg: var(--bemki-accent-soft);
+  --button-color: var(--bemki-accent-strong);
+}
+.grid {
+  display: grid;
+  gap: var(--page-gap);
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+}
+.item {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px;
+  border-radius: 8px;
+  transition: background-color 150ms ease-out;
+}
+.item:hover {
+  background: var(--bemki-sunken);
+}
+.item[data-open] {
+  background: var(--bemki-accent-soft);
+}
+.text {
+  flex: 1;
+  min-width: 0;
+}
+.summary {
+  display: block;
+  font-size: 16px;
+  line-height: 24px;
+  overflow-wrap: anywhere;
+}
+.meta {
+  display: block;
+  color: var(--bemki-ink-muted);
+  font-size: 14px;
+  line-height: 20px;
+}
+.reply {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+/* On phone and tablet an open report is its own page, with a way back to the list */
+.back,
+.detail {
+  display: none;
+}
+.page[data-open] .back,
+.page[data-open] .detail {
+  display: block;
+}
+.page[data-open] .head,
+.page[data-open] .listBox {
+  display: none;
+}
+@media (max-width: 47.99em) {
+  /* Only the picked status keeps its count */
+  .bar label:not([data-active]) .count {
+    display: none;
+  }
+  .bar > :first-child {
+    flex: 1;
+    min-width: 0;
+  }
+  .bar label {
+    padding-inline: 6px !important;
+  }
+}
+@media (min-width: 48em) {
+  .bar .filterButton:not([data-on]) {
+    --button-bg: transparent;
+    --button-color: var(--bemki-ink);
+  }
+  .list {
+    padding: 20px;
+  }
+}
+@media (min-width: 62em) {
+  .grid {
+    grid-template-columns: minmax(0, 11fr) minmax(0, 9fr);
+  }
+  .detail {
+    display: block;
+  }
+  .page[data-open] .back {
+    display: none;
+  }
+  .page[data-open] .head,
+  .page[data-open] .listBox {
+    display: block;
+  }
+}
+@media (max-width: 61.99em) {
+  .wideOnly > :first-child {
+    display: none;
+  }
+}

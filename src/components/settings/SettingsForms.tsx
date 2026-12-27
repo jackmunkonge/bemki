@@ -1,145 +1,160 @@
 'use client';
-import { Button, CopyButton, Group, PasswordInput, SegmentedControl, Stack, Switch, Text, TextInput } from '@mantine/core';
-import { notifications } from '@mantine/notifications';
+import { Button, PasswordInput, SegmentedControl, Switch, Text, TextInput } from '@mantine/core';
+import { LogOut } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
-import { makeResetLink, removeTeacher, setAdminPaused } from '@/app/actions/admin';
+import { makeResetLink, removeTeacher, setAdminPaused, setTeacherName } from '@/app/actions/admin';
 import { setCalendarEnabled } from '@/app/actions/calendar';
 import { changePassword, updateProfile } from '@/app/actions/profile';
+import { CopyField } from '@/components/CopyField';
+import { Section } from '@/components/Section';
+import { toast } from '@/components/toast';
 import type { Locale } from '@/db/schema';
+import { authClient } from '@/lib/auth-client';
 import { useI18n } from '@/lib/i18n/client';
+import classes from './settings.module.css';
+
+/** Runs an action. If it fails, `undo` puts the screen back and a toast offers another try. */
+function useAttempt() {
+  const { t } = useI18n();
+  const [pending, start] = useTransition();
+  const attempt = (run: () => Promise<void>, undo?: () => void) =>
+    start(async () => {
+      try {
+        await run();
+      } catch {
+        undo?.();
+        toast(t('common.notSaved'), { label: t('common.tryAgain'), onClick: () => attempt(run, undo) });
+      }
+    });
+  return [pending, attempt] as const;
+}
 
 export function ProfileForm({ name, locale }: { name: string; locale: Locale }) {
   const { t } = useI18n();
   const router = useRouter();
   const [v, setV] = useState({ name, locale });
-  const [pending, start] = useTransition();
-  const dirty = v.name !== name || v.locale !== locale;
+  const [pending, attempt] = useAttempt();
   return (
-    <Stack gap={16} maw={420}>
-      <TextInput label={t('settings.name')} value={v.name} onChange={(e) => setV({ ...v, name: e.currentTarget.value })} />
-      <Stack gap={4}>
-        <Text fz="sm" fw={600}>
+    <>
+      <TextInput label={t('settings.name')} value={v.name} autoComplete="name" onChange={(e) => setV({ ...v, name: e.currentTarget.value })} />
+      <div>
+        <Text fz="sm" lh="20px" fw={600} mb={8}>
           {t('settings.language')}
         </Text>
         <SegmentedControl
           value={v.locale}
+          aria-label={t('settings.language')}
           onChange={(x) => setV({ ...v, locale: x as Locale })}
           data={[
             { value: 'en', label: t('onboarding.english') },
             { value: 'pt-BR', label: t('onboarding.portuguese') },
           ]}
-          styles={{ root: { background: 'var(--bemki-sunken)', alignSelf: 'flex-start' } }}
         />
-      </Stack>
-      <Group>
+      </div>
+      <div>
         <Button
-          disabled={!dirty || !v.name.trim()}
+          disabled={(v.name === name && v.locale === locale) || !v.name.trim()}
           loading={pending}
           onClick={() =>
-            start(async () => {
+            attempt(async () => {
               await updateProfile(v);
-              notifications.show({ message: t('common.saved') });
+              toast(t('common.saved'));
               router.refresh();
             })
           }
         >
           {t('common.save')}
         </Button>
-      </Group>
-    </Stack>
+      </div>
+    </>
   );
 }
 
 export function PasswordForm() {
   const { t } = useI18n();
   const [v, setV] = useState({ current: '', next: '' });
-  const [error, setError] = useState<string | null>(null);
-  const [pending, start] = useTransition();
+  const [wrong, setWrong] = useState(false);
+  const [pending, attempt] = useAttempt();
+  const submit = () =>
+    attempt(async () => {
+      const r = await changePassword(v);
+      if (r.error === 'wrong') return setWrong(true);
+      if (r.error) return;
+      setV({ current: '', next: '' });
+      toast(t('settings.passwordChanged'));
+    });
   return (
-    <Stack gap={16} maw={420}>
-      <PasswordInput label={t('settings.currentPassword')} autoComplete="current-password" value={v.current} onChange={(e) => setV({ ...v, current: e.currentTarget.value })} />
-      <PasswordInput label={t('auth.newPassword')} description={t('auth.passwordHint')} autoComplete="new-password" value={v.next} onChange={(e) => setV({ ...v, next: e.currentTarget.value })} />
-      {error && (
-        <Text fz="sm" c="var(--bemki-error)">
-          {error}
-        </Text>
-      )}
-      <Group>
-        <Button
-          variant="light"
-          disabled={!v.current || v.next.length < 8}
-          loading={pending}
-          onClick={() =>
-            start(async () => {
-              setError(null);
-              const r = await changePassword(v);
-              if (r.error) setError(r.error === 'wrong' ? t('settings.wrongPassword') : t('auth.passwordHint'));
-              else {
-                setV({ current: '', next: '' });
-                notifications.show({ message: t('settings.passwordChanged') });
-              }
-            })
-          }
-        >
+    <form
+      className={classes.course}
+      onSubmit={(e) => {
+        e.preventDefault();
+        submit();
+      }}
+    >
+      <PasswordInput visibilityToggleButtonProps={{ 'aria-label': t('common.showPassword') }}
+        label={t('settings.currentPassword')}
+        autoComplete="current-password"
+        value={v.current}
+        error={wrong && t('settings.wrongPassword')}
+        onChange={(e) => {
+          setWrong(false);
+          setV({ ...v, current: e.currentTarget.value });
+        }}
+      />
+      <PasswordInput visibilityToggleButtonProps={{ 'aria-label': t('common.showPassword') }}
+        label={t('auth.newPassword')}
+        description={t('auth.passwordHint')}
+        autoComplete="new-password"
+        value={v.next}
+        onChange={(e) => setV({ ...v, next: e.currentTarget.value })}
+      />
+      <div>
+        <Button type="submit" variant="light" disabled={!v.current || v.next.length < 8} loading={pending}>
           {t('settings.changePassword')}
         </Button>
-      </Group>
-    </Stack>
+      </div>
+    </form>
   );
 }
 
-export function CopyField({ value }: { value: string }) {
-  const { t } = useI18n();
-  return (
-    <Group gap={8} wrap="nowrap">
-      <TextInput value={value} readOnly style={{ flex: 1 }} styles={{ input: { fontFamily: 'ui-monospace, monospace', fontSize: 13 } }} onFocus={(e) => e.currentTarget.select()} />
-      <CopyButton value={value}>
-        {({ copied, copy }) => (
-          <Button variant="light" onClick={copy} w={96}>
-            {copied ? t('common.copied') : t('common.copy')}
-          </Button>
-        )}
-      </CopyButton>
-    </Group>
-  );
-}
-
-export function AdminFeaturesButton({ paused }: { paused: boolean }) {
+export function AdminFeatures({ paused }: { paused: boolean }) {
   const { t } = useI18n();
   const router = useRouter();
-  const [pending, start] = useTransition();
+  const [on, setOn] = useState(!paused);
+  const [, attempt] = useAttempt();
+  const change = (next: boolean) => {
+    setOn(next);
+    attempt(
+      async () => {
+        await setAdminPaused(!next);
+        router.refresh();
+      },
+      () => setOn(!next),
+    );
+  };
   return (
-    <Group>
-      <Button
-        variant="light"
-        loading={pending}
-        onClick={() =>
-          start(async () => {
-            await setAdminPaused(!paused);
-            router.refresh();
-          })
-        }
-      >
-        {paused ? t('settings.turnAdminOn') : t('settings.turnAdminOff')}
-      </Button>
-    </Group>
+    <Section
+      title={t('settings.adminFeatures')}
+      description={t(on ? 'settings.adminOnDesc' : 'settings.adminOffDesc')}
+      right={<Switch size="md" color="bemki" checked={on} aria-label={t('settings.adminFeatures')} onChange={(e) => change(e.currentTarget.checked)} />}
+    />
   );
 }
 
 export function RemoveTeacherButton({ courseId, confirmText }: { courseId: string; confirmText: string }) {
   const { t } = useI18n();
   const router = useRouter();
-  const [pending, start] = useTransition();
+  const [pending, attempt] = useAttempt();
   return (
     <Button
       variant="subtle"
       color="gray"
-      c="var(--bemki-error)"
+      c="var(--bemki-ink)"
       loading={pending}
       onClick={() =>
         confirm(confirmText) &&
-        start(async () => {
+        attempt(async () => {
           await removeTeacher(courseId);
           router.refresh();
         })
@@ -150,23 +165,85 @@ export function RemoveTeacherButton({ courseId, confirmText }: { courseId: strin
   );
 }
 
-export function ResetLinkButton({ userId }: { userId: string }) {
+/** Saves when it is left, like the deck fields. */
+export function MenuName({ courseId, value }: { courseId: string; value: string }) {
+  const { t } = useI18n();
+  const [name, setName] = useState(value);
+  const [saved, setSaved] = useState(value);
+  const [, attempt] = useAttempt();
+  const commit = () => {
+    const next = name.trim();
+    if (next === saved) return;
+    attempt(async () => {
+      await setTeacherName(courseId, next);
+      setSaved(next);
+      toast(t('common.saved'));
+    });
+  };
+  return (
+    <TextInput
+      label={t('settings.menuName')}
+      description={t('settings.menuNameHint')}
+      value={name}
+      maxLength={120}
+      onChange={(e) => setName(e.currentTarget.value)}
+      onBlur={commit}
+      onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+    />
+  );
+}
+
+const initials = (name: string) => {
+  const parts = name.trim().split(/\s+/);
+  return ((parts[0]?.[0] ?? '') + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase();
+};
+
+export function Person({ name, role, action }: { name: string; role: string; action?: React.ReactNode }) {
+  return (
+    <div className={classes.person}>
+      <span className={classes.avatar} aria-hidden>
+        {initials(name)}
+      </span>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <Text lh="24px" style={{ overflowWrap: 'anywhere' }}>
+          {name}
+        </Text>
+        <Text fz="sm" lh="20px" c="dimmed">
+          {role}
+        </Text>
+      </div>
+      {action}
+    </div>
+  );
+}
+
+/** A person, and the one-time link to hand them once it is made. */
+export function PersonWithReset({ userId, name, role }: { userId: string; name: string; role: string }) {
   const { t } = useI18n();
   const [link, setLink] = useState<string | null>(null);
-  const [pending, start] = useTransition();
-  if (link)
-    return (
-      <Stack gap={4} style={{ flex: 1 }} maw={480}>
-        <CopyField value={link} />
-        <Text fz="xs" c="dimmed">
-          {t('settings.resetLinkValid')}
-        </Text>
-      </Stack>
-    );
+  const [pending, attempt] = useAttempt();
   return (
-    <Button variant="subtle" loading={pending} onClick={() => start(async () => setLink(await makeResetLink(userId)))}>
-      {t('settings.createResetLink')}
-    </Button>
+    <div className={classes.course}>
+      <Person
+        name={name}
+        role={role}
+        action={
+          !link && (
+            <Button variant="light" loading={pending} onClick={() => attempt(async () => setLink(await makeResetLink(userId)))}>
+              {t('settings.createResetLink')}
+            </Button>
+          )
+        }
+      />
+      {link && (
+        <div>
+          <CopyField label={t('settings.resetLink')} value={link} />
+          <Text fz="xs" lh="16px" mt={4} c="dimmed">
+            {t('settings.resetLinkValid')}
+          </Text>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -175,7 +252,7 @@ export function CalendarSwitch({ courseId, enabled }: { courseId: string; enable
   const { t } = useI18n();
   const router = useRouter();
   const [on, setOn] = useState(enabled);
-  const [, start] = useTransition();
+  const [, attempt] = useAttempt();
   return (
     <Switch
       color="bemki"
@@ -185,11 +262,36 @@ export function CalendarSwitch({ courseId, enabled }: { courseId: string; enable
       onChange={(e) => {
         const next = e.currentTarget.checked;
         setOn(next);
-        start(async () => {
-          await setCalendarEnabled(courseId, next);
-          router.refresh();
-        });
+        attempt(
+          async () => {
+            await setCalendarEnabled(courseId, next);
+            router.refresh();
+          },
+          () => setOn(!next),
+        );
       }}
     />
+  );
+}
+
+export function SignOutButton() {
+  const { t } = useI18n();
+  const router = useRouter();
+  return (
+    <div>
+      <Button
+        variant="subtle"
+        color="gray"
+        c="var(--bemki-ink)"
+        leftSection={<LogOut size={16} strokeWidth={1.5} />}
+        onClick={async () => {
+          await authClient.signOut();
+          router.replace('/sign-in');
+          router.refresh();
+        }}
+      >
+        {t('common.signOut')}
+      </Button>
+    </div>
   );
 }

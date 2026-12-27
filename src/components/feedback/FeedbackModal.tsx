@@ -1,19 +1,23 @@
 'use client';
-import { ActionIcon, Affix, Box, Button, FileButton, Group, Modal, Radio, SegmentedControl, SimpleGrid, Stack, Text, Textarea, ThemeIcon, UnstyledButton } from '@mantine/core';
-import { useMediaQuery } from '@mantine/hooks';
-import { notifications } from '@mantine/notifications';
-import { Bug, Camera, FileText, Image as ImageIcon, Lightbulb, Paperclip, Square, Video, X } from 'lucide-react';
+import { Affix, Anchor, Button, FileButton, Radio, SegmentedControl, Stack, Text, Textarea } from '@mantine/core';
+import { Camera, FileText, Image as ImageIcon, MessageSquare, Square, Upload, Video } from 'lucide-react';
 import { usePathname, useRouter } from 'next/navigation';
 import { createContext, useContext, useEffect, useRef, useState, useTransition, type ReactNode } from 'react';
 import { confirmFeedbackAttachments, createFeedback, requestFeedbackUpload } from '@/app/actions/feedback';
 import { useI18n } from '@/lib/i18n/client';
+import { fileSize, FileRow } from '@/components/FileRow';
+import { Sheet, SheetActions } from '@/components/Sheet';
+import { toast } from '@/components/toast';
+import classes from './feedback.module.css';
 
 const MAX_BYTES = 50 * 1024 * 1024;
 
 type Attachment = { file: File; kind: 'file' | 'screenshot' | 'recording'; at: Date };
 
+const KIND_ICON = { file: FileText, screenshot: ImageIcon, recording: Video };
+
 const Ctx = createContext<() => void>(() => undefined);
-/** Opens the Send feedback modal from anywhere in the app shell. */
+/** Opens the Send feedback panel from anywhere in the app shell. */
 export const useOpenFeedback = () => useContext(Ctx);
 
 export function FeedbackModalProvider({ children }: { children: ReactNode }) {
@@ -29,15 +33,12 @@ export function FeedbackModalProvider({ children }: { children: ReactNode }) {
 export function SendFeedbackButton({ label }: { label: string }) {
   const open = useOpenFeedback();
   return (
-    <Button variant="default" leftSection={<FileText size={16} strokeWidth={1.5} />} onClick={open}>
+    <Button variant="light" leftSection={<MessageSquare size={16} strokeWidth={1.5} />} onClick={open}>
       {label}
     </Button>
   );
 }
 
-function size(bytes: number) {
-  return bytes > 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
-}
 const clock = (d: Date) => d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -45,7 +46,6 @@ function FeedbackModal({ opened, onClose }: { opened: boolean; onClose: () => vo
   const { t } = useI18n();
   const router = useRouter();
   const pathname = usePathname();
-  const phone = useMediaQuery('(max-width: 36em)');
   const [type, setType] = useState<'bug' | 'feature'>('bug');
   const [v, setV] = useState({ did: '', expected: '', happened: '', description: '', rating: '' });
   const [files, setFiles] = useState<Attachment[]>([]);
@@ -65,13 +65,13 @@ function FeedbackModal({ opened, onClose }: { opened: boolean; onClose: () => vo
 
   const addFile = (file: File, kind: Attachment['kind']) => {
     if (file.size > MAX_BYTES) {
-      notifications.show({ message: t('feedback.tooBig', { name: file.name }) });
+      toast(t('feedback.tooBig', { name: file.name }));
       return;
     }
     setFiles((fs) => [...fs, { file, kind, at: new Date() }]);
   };
 
-  /** Hides the modal, asks the browser for a screen, grabs one frame. */
+  /** Hides the panel, asks the browser for a screen, grabs one frame. */
   const screenshot = async () => {
     setHidden(true);
     try {
@@ -132,165 +132,136 @@ function FeedbackModal({ opened, onClose }: { opened: boolean; onClose: () => vo
 
   const submit = () =>
     start(async () => {
-      const id = await createFeedback(
-        type === 'bug'
-          ? { type, did: v.did, expected: v.expected, happened: v.happened, page: pathname }
-          : { type, description: v.description, rating: Number(v.rating), page: pathname },
-      );
-      if (type === 'bug' && files.length) {
-        const done: { key: string; filename: string; contentType: string; kind: string }[] = [];
-        for (const a of files) {
-          const { key, url } = await requestFeedbackUpload(id, { filename: a.file.name, contentType: a.file.type, size: a.file.size });
-          const r = await fetch(url, { method: 'PUT', body: a.file, headers: { 'content-type': a.file.type || 'application/octet-stream' } });
-          if (r.ok) done.push({ key, filename: a.file.name, contentType: a.file.type, kind: a.kind });
-        }
-        if (done.length) await confirmFeedbackAttachments(id, done);
+      try {
+        const id = await createFeedback(
+          type === 'bug'
+            ? { type, did: v.did, expected: v.expected, happened: v.happened, page: pathname }
+            : { type, description: v.description, rating: Number(v.rating), page: pathname },
+        );
+        const uploaded = files.length ? await upload(id, files).catch(() => 0) : 0;
+        toast(t(uploaded < files.length ? 'feedback.filesFailed' : 'feedback.sent'));
+        reset();
+        onClose();
+        router.refresh();
+      } catch {
+        toast(t('common.somethingWrong'), { label: t('common.tryAgain'), onClick: submit });
       }
-      notifications.show({ message: t('feedback.sent') });
-      reset();
-      onClose();
-      router.refresh();
     });
 
-  const mm = `${Math.floor(elapsed / 60)}:${String(elapsed % 60).padStart(2, '0')}`;
-  const ratingRows = [5, 4, 3, 2, 1] as const;
+  const time = `${Math.floor(elapsed / 60)}:${String(elapsed % 60).padStart(2, '0')}`;
+  const field = (key: 'did' | 'expected' | 'happened' | 'description', label: string) => (
+    <Textarea label={label} autosize minRows={2} maxRows={10} value={v[key]} onChange={(e) => setV({ ...v, [key]: e.currentTarget.value })} />
+  );
 
   return (
     <>
       {recording && (
-        <Affix position={{ bottom: 24, left: '50%' }} style={{ transform: 'translateX(-50%)' }}>
-          <Button leftSection={<Square size={14} strokeWidth={1.5} fill="currentColor" />} onClick={() => recording.recorder.stop()} style={{ boxShadow: 'var(--bemki-float)' }}>
-            {t('feedback.stopRecording', { time: mm })}
-          </Button>
+        <Affix position={{ bottom: 24, left: 0, right: 0 }} className={classes.recorderDock}>
+          <div className={classes.recorder}>
+            <span className={classes.recDot} aria-hidden />
+            <span className="tabular" role="timer" aria-label={t('feedback.recordingNow')}>
+              {time}
+            </span>
+            <Button leftSection={<Square size={14} strokeWidth={1.5} fill="currentColor" />} onClick={() => recording.recorder.stop()}>
+              {t('feedback.stopRecording')}
+            </Button>
+          </div>
         </Affix>
       )}
-      <Modal
-        opened={opened && !hidden}
-        onClose={onClose}
-        size={560}
-        fullScreen={phone}
-        title={
-          <Box>
-            <Text fz={17} lh="24px" fw={600}>
-              {t('feedback.send')}
-            </Text>
-            <Text fz="sm" c="dimmed">
-              {t('feedback.modalDesc')}
-            </Text>
-          </Box>
-        }
-      >
-        <Stack gap={20}>
-          <SegmentedControl
-            fullWidth
-            value={type}
-            onChange={(x) => setType(x as 'bug' | 'feature')}
-            styles={{ root: { background: 'var(--bemki-sunken)' } }}
-            data={[
-              { value: 'bug', label: <Group gap={8} justify="center" wrap="nowrap"><Bug size={16} strokeWidth={1.5} />{t('feedback.types.bug')}</Group> },
-              { value: 'feature', label: <Group gap={8} justify="center" wrap="nowrap"><Lightbulb size={16} strokeWidth={1.5} />{t('feedback.types.feature')}</Group> },
-            ]}
-          />
-          {type === 'bug' ? (
-            <>
-              <Textarea label={t('feedback.did')} withAsterisk autosize minRows={2} value={v.did} onChange={(e) => setV({ ...v, did: e.currentTarget.value })} />
-              <Textarea label={t('feedback.expected')} withAsterisk autosize minRows={1} value={v.expected} onChange={(e) => setV({ ...v, expected: e.currentTarget.value })} />
-              <Textarea label={t('feedback.happened')} withAsterisk autosize minRows={2} value={v.happened} onChange={(e) => setV({ ...v, happened: e.currentTarget.value })} />
-              <Stack gap={8}>
-                <Text fz="sm" fw={600}>
-                  {t('feedback.attach')}{' '}
-                  <Text span fz="sm" fw={400} c="dimmed">
-                    {t('common.optional').toLowerCase()}
-                  </Text>
-                </Text>
-                <SimpleGrid cols={{ base: 1, xs: canCapture ? 3 : 1 }} spacing={8}>
-                  <FileButton onChange={(fs) => fs.forEach((f) => addFile(f, 'file'))} multiple>
-                    {(props) => (
-                      <Button {...props} variant="default" leftSection={<Paperclip size={16} strokeWidth={1.5} />}>
-                        {t('feedback.uploadFile')}
-                      </Button>
-                    )}
-                  </FileButton>
-                  {canCapture && (
-                    <>
-                      <Button variant="default" leftSection={<Camera size={16} strokeWidth={1.5} />} onClick={screenshot}>
-                        {t('feedback.takeScreenshot')}
-                      </Button>
-                      <Button variant="default" leftSection={<Video size={16} strokeWidth={1.5} />} onClick={record}>
-                        {t('feedback.recordScreen')}
-                      </Button>
-                    </>
-                  )}
-                </SimpleGrid>
-                {!canCapture && (
-                  <Text fz="xs" c="dimmed">
-                    {t('feedback.noCapture')}
-                  </Text>
-                )}
-                {files.map((a, i) => (
-                  <Group key={i} gap={12} p={8} wrap="nowrap" style={{ border: '1px solid var(--bemki-line)', borderRadius: 8 }}>
-                    <ThemeIcon c="var(--bemki-ink-muted)" bg="var(--bemki-sunken)">
-                      {a.kind === 'recording' ? <Video size={18} strokeWidth={1.5} /> : <ImageIcon size={18} strokeWidth={1.5} />}
-                    </ThemeIcon>
-                    <Box style={{ flex: 1, minWidth: 0 }}>
-                      <Text fz="sm" truncate>
-                        {a.kind === 'file' ? a.file.name : t(`feedback.${a.kind}`)}
-                      </Text>
-                      <Text fz="xs" c="dimmed">
-                        {t('feedback.fileMeta', { time: clock(a.at), size: size(a.file.size) })}
-                      </Text>
-                    </Box>
-                    <ActionIcon variant="subtle" color="gray" aria-label={t('common.delete')} onClick={() => setFiles((fs) => fs.filter((_, j) => j !== i))}>
-                      <X size={16} strokeWidth={1.5} />
-                    </ActionIcon>
-                  </Group>
+      <Sheet opened={opened && !hidden} onClose={onClose} title={t('feedback.send')} description={t('feedback.modalDesc')}>
+        <SegmentedControl
+          fullWidth
+          value={type}
+          aria-label={t('feedback.type')}
+          onChange={(x) => setType(x as 'bug' | 'feature')}
+          data={(['bug', 'feature'] as const).map((k) => ({ value: k, label: t(`feedback.types.${k}`) }))}
+        />
+        {type === 'bug' ? (
+          <>
+            {field('did', t('feedback.did'))}
+            {field('expected', t('feedback.expected'))}
+            {field('happened', t('feedback.happened'))}
+          </>
+        ) : (
+          <>
+            {field('description', t('feedback.help'))}
+            <Radio.Group label={t('feedback.importance')} value={v.rating} onChange={(rating) => setV({ ...v, rating })}>
+              <Stack gap={12} mt={12}>
+                {([5, 4, 3, 2, 1] as const).map((n) => (
+                  <Radio key={n} value={String(n)} color="bemki" label={t(`feedback.ratings.r${n}`)} />
                 ))}
               </Stack>
-            </>
-          ) : (
-            <>
-              <Textarea label={t('feedback.help')} withAsterisk autosize minRows={3} value={v.description} onChange={(e) => setV({ ...v, description: e.currentTarget.value })} />
-              <Radio.Group label={t('feedback.importance')} withAsterisk value={v.rating} onChange={(x) => setV({ ...v, rating: x })}>
-                <Stack gap={8} mt={8}>
-                  {ratingRows.map((n) => {
-                    const on = v.rating === String(n);
-                    return (
-                      <UnstyledButton
-                        key={n}
-                        onClick={() => setV({ ...v, rating: String(n) })}
-                        px={12}
-                        py={8}
-                        style={{ borderRadius: 8, border: `1px solid ${on ? 'var(--bemki-accent)' : 'var(--bemki-line)'}`, background: on ? 'var(--bemki-accent-soft)' : undefined }}
-                      >
-                        <Group gap={12} wrap="nowrap">
-                          <Radio value={String(n)} color="bemki" aria-label={t(`feedback.ratings.r${n}`)} />
-                          <Text fz="sm" c="dimmed" className="tabular">
-                            {n}
-                          </Text>
-                          <Text fz="sm" fw={600}>
-                            {t(`feedback.ratings.r${n}`)}
-                          </Text>
-                          <Text fz="sm" c="dimmed">
-                            {t(`feedback.ratings.r${n}hint`)}
-                          </Text>
-                        </Group>
-                      </UnstyledButton>
-                    );
-                  })}
-                </Stack>
-              </Radio.Group>
-            </>
+            </Radio.Group>
+          </>
+        )}
+        <div className={classes.attach}>
+          {type === 'bug' && (
+            <Text fz="sm" lh="20px" fw={600}>
+              {t('feedback.attach')}
+            </Text>
           )}
-          <Group justify="flex-end" gap={8} className="feedback-actions">
-            <Button variant="subtle" color="gray" c="var(--bemki-ink)" onClick={onClose}>
-              {t('common.cancel')}
-            </Button>
-            <Button disabled={!valid} loading={pending} onClick={submit}>
-              {type === 'bug' ? t('feedback.sendReport') : t('feedback.sendRequest')}
-            </Button>
-          </Group>
-        </Stack>
-      </Modal>
+          {files.map((a, i) => {
+            const name = a.kind === 'file' ? a.file.name : t(`feedback.${a.kind}`);
+            return (
+              <FileRow
+                key={i}
+                icon={KIND_ICON[a.kind]}
+                name={name}
+                info={a.kind === 'file' ? fileSize(a.file.size) : t('feedback.fileMeta', { time: clock(a.at), size: fileSize(a.file.size) })}
+                action={
+                  <Anchor component="button" type="button" aria-label={`${t('common.remove')}: ${name}`} onClick={() => setFiles((fs) => fs.filter((_, j) => j !== i))}>
+                    {t('common.remove')}
+                  </Anchor>
+                }
+              />
+            );
+          })}
+          <div className={classes.attachButtons}>
+            <FileButton onChange={(fs) => fs.forEach((f) => addFile(f, 'file'))} multiple>
+              {(props) => (
+                <Button {...props} variant="light" leftSection={<Upload size={16} strokeWidth={1.5} />}>
+                  {t('feedback.uploadFile')}
+                </Button>
+              )}
+            </FileButton>
+            {canCapture && type === 'bug' && (
+              <>
+                <Button variant="light" leftSection={<Camera size={16} strokeWidth={1.5} />} onClick={screenshot}>
+                  {t('feedback.takeScreenshot')}
+                </Button>
+                <Button variant="light" leftSection={<Video size={16} strokeWidth={1.5} />} onClick={record}>
+                  {t('feedback.recordScreen')}
+                </Button>
+              </>
+            )}
+          </div>
+          {!canCapture && type === 'bug' && (
+            <Text fz="sm" lh="20px" c="dimmed">
+              {t('feedback.noCapture')}
+            </Text>
+          )}
+        </div>
+        <SheetActions>
+          <Button variant="subtle" color="gray" c="var(--bemki-ink)" onClick={onClose}>
+            {t('common.cancel')}
+          </Button>
+          <Button disabled={!valid} loading={pending} onClick={submit}>
+            {t(type === 'bug' ? 'feedback.sendReport' : 'feedback.sendRequest')}
+          </Button>
+        </SheetActions>
+      </Sheet>
     </>
   );
+}
+
+/** Uploads straight to storage by presigned URL, then records the files on the report. */
+async function upload(id: string, files: Attachment[]) {
+  const done: { key: string; filename: string; contentType: string; kind: string }[] = [];
+  for (const a of files) {
+    const { key, url } = await requestFeedbackUpload(id, { filename: a.file.name, contentType: a.file.type, size: a.file.size });
+    const r = await fetch(url, { method: 'PUT', body: a.file, headers: { 'content-type': a.file.type || 'application/octet-stream' } });
+    if (r.ok) done.push({ key, filename: a.file.name, contentType: a.file.type, kind: a.kind });
+  }
+  if (done.length) await confirmFeedbackAttachments(id, done);
+  return done.length;
 }
