@@ -1,0 +1,239 @@
+.grid {
+  display: grid;
+  gap: var(--page-gap);
+  grid-template-columns: minmax(0, 1fr);
+}
+.grid > * {
+  grid-column: 1 / -1;
+}
+/* Phone: the next class comes after the export backlog, the reading queue before it */
+.next {
+  order: 1;
+}
+.lessons {
+  order: 2;
+}
+@media (min-width: 48em) {
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .next,
+  .queue,
+  .backlog {
+    grid-column: span 1;
+  }
+  .next {
+    order: 0;
+  }
+  .grid[data-side='none'] .backlog {
+    grid-column: 1 / -1;
+  }
+}
+@media (min-width: 62em) {
+  .grid {
+    grid-template-columns: minmax(0, 1fr) 360px;
+  }
+  .homework,
+  .next,
+  .queue {
+    grid-column: span 1;
+  }
+  .grid[data-side='none'] .homework,
+  .grid .backlog {
+    grid-column: 1 / -1;
+  }
+}
+
+/* The teacher's cards come in the order they are written, whatever the size */
+.grid[data-teacher] > * {
+  order: 0;
+  grid-column: 1 / -1;
+}
+@media (min-width: 62em) {
+  .grid[data-teacher] > .homework,
+  .grid[data-teacher] > .next {
+    grid-column: span 1;
+    align-self: start;
+  }
+}
+.figures {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+.figures > div {
+  display: flex;
+  flex-direction: column;
+}
+.figures b {
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 600;
+}
+.figures span {
+  color: var(--bemki-ink-muted);
+  font-size: 14px;
+  line-height: 20px;
+}
+@media (min-width: 48em) {
+  .figures {
+    display: flex;
+    gap: 48px;
+  }
+}
+
+.hero {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px;
+}
+.hero[data-empty] .heroText {
+  display: none;
+}
+.hero.hero[data-empty] {
+  grid-template-columns: minmax(0, 1fr);
+}
+.heroText {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 16px;
+  padding: 12px 12px 4px;
+}
+.heroCount {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+}
+.figure {
+  font-size: 44px;
+  line-height: 48px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.reviewLink {
+  flex-shrink: 0;
+  margin-left: auto;
+}
+.inTray {
+  display: none;
+}
+.trayEmpty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 160px;
+  max-width: 340px;
+  text-align: center;
+}
+@media (min-width: 48em) {
+  .hero {
+    display: grid;
+    grid-template-columns: 248px minmax(0, 1fr);
+    gap: 20px;
+  }
+  .heroText {
+    padding: 20px 0 20px 20px;
+  }
+  .heroCount {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+  .figure {
+    font-size: 72px;
+    line-height: 76px;
+    letter-spacing: -0.03em;
+  }
+  .inTray {
+    display: block;
+  }
+  .underTray {
+    display: none;
+  }
+  .trayEmpty {
+    min-height: 288px;
+  }
+}
+@media (min-width: 62em) {
+  .hero {
+    grid-template-columns: 320px minmax(0, 1fr);
+  }
+}
+
+/* Next class */
+.nextBody {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+
+/* Reading queue: a loose pile of slides */
+.slides {
+  display: flex;
+  padding: 4px 0;
+}
+.slide {
+  flex: 0 1 auto;
+  min-width: 0;
+  width: 27px;
+}
+.slide:last-child {
+  width: 80px;
+  flex-shrink: 0;
+}
+.slide > * {
+  width: 80px !important;
+  height: 54px !important;
+  box-shadow: var(--bemki-raised);
+}
+.slide:nth-child(3n + 1) {
+  transform: rotate(-3deg);
+}
+.slide:nth-child(3n + 2) {
+  transform: translateY(3px) rotate(3deg);
+}
+.slide:last-child {
+  transform: none;
+}
+
+/* Export backlog: a strip across the page on desktop */
+.backlogBody {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.backlogActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+@media (min-width: 62em) {
+  .grid .backlog {
+    flex-direction: row;
+    align-items: center;
+    gap: 24px;
+  }
+  .grid .backlog > :first-child {
+    width: 296px;
+    flex-shrink: 0;
+  }
+  .backlogBody {
+    flex: 1;
+    min-width: 0;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .backlogActions {
+    flex-direction: row-reverse;
+    flex-wrap: nowrap;
+    flex-shrink: 0;
+  }
+}
