@@ -1,0 +1,23 @@
+.section {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 16px 16px 20px;
+}
+@media (min-width: 48em) {
+  .section {
+    padding: 24px;
+  }
+}
+.head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.text {
+  flex: 1;
+  min-width: 0;
+}
+.right {
+  flex-shrink: 0;
+}

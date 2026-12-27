@@ -1,6 +1,7 @@
 'use client';
 import { Anchor, Button, UnstyledButton, type AnchorProps, type ButtonProps, type UnstyledButtonProps } from '@mantine/core';
 import Link from 'next/link';
+import { ArrowLeft } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 // Mantine components rendered as Next links. Server components can't pass
@@ -26,5 +27,15 @@ export function LinkRow({ href, children, ...props }: UnstyledButtonProps & { hr
     <UnstyledButton component={Link} href={href} {...props}>
       {children}
     </UnstyledButton>
+  );
+}
+
+/** "← Lessons", above the title of a page that belongs to a list. */
+export function BackLink({ href, children }: { href: string; children?: ReactNode }) {
+  return (
+    <Anchor component={Link} href={href} display="inline-flex" lh="20px" style={{ alignItems: 'center', gap: 4 }}>
+      <ArrowLeft size={16} strokeWidth={1.5} />
+      {children}
+    </Anchor>
   );
 }

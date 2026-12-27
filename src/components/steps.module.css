@@ -1,0 +1,26 @@
+.steps {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.steps li {
+  display: flex;
+  gap: 12px;
+}
+.steps li > div {
+  min-width: 0;
+}
+.number {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  border-radius: 99px;
+  background: var(--bemki-sunken);
+  font-size: 12px;
+  font-weight: 600;
+}

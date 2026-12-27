@@ -1,0 +1,40 @@
+.edges {
+  display: flex;
+  gap: 3px;
+  overflow: hidden;
+}
+.edges > span {
+  flex-shrink: 0;
+  width: 2.5px;
+  height: 100%;
+  border-radius: 1px;
+  background: var(--bemki-ink-subtle);
+  animation: edge-in 150ms ease-out;
+  transition:
+    opacity 160ms ease-out,
+    transform 160ms ease-out;
+}
+.edges > span[data-sent] {
+  opacity: 0;
+  transform: translate(12px, -4px);
+}
+.edges[data-sweeping] > span {
+  animation: edge-out 160ms var(--bemki-ease) forwards;
+}
+@keyframes edge-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes edge-out {
+  to {
+    opacity: 0;
+    transform: translate(12px, -4px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .edges[data-sweeping] > span {
+    animation: edge-in 120ms reverse forwards;
+    animation-delay: 0ms !important;
+  }
+}
