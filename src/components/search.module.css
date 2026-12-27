@@ -1,0 +1,123 @@
+/* No search on phone, an icon on tablet, a box on desktop */
+.trigger {
+  display: none;
+}
+.triggerText {
+  display: none;
+}
+@media (min-width: 48em) {
+  .trigger {
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 8px;
+  }
+  .trigger:hover {
+    background: var(--bemki-sunken);
+  }
+}
+@media (min-width: 62em) {
+  .trigger,
+  .trigger:hover {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 280px;
+    padding: 0 12px;
+    border: 1px solid var(--bemki-line);
+    background: var(--bemki-paper);
+    color: var(--bemki-ink-muted);
+    transition: border-color 150ms ease-out;
+  }
+  .trigger:hover {
+    border-color: var(--bemki-ink-subtle);
+  }
+  .triggerText {
+    display: block;
+    font-size: 14px;
+    line-height: 20px;
+  }
+}
+.panel {
+  padding: 8px;
+  border-radius: 16px;
+  background: var(--bemki-surface);
+}
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 12px;
+  color: var(--bemki-ink-muted);
+}
+.input {
+  flex: 1;
+  min-width: 0;
+  height: 48px;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--bemki-ink);
+  font: inherit;
+  font-size: 16px;
+}
+.input::placeholder {
+  color: var(--bemki-ink-muted);
+}
+.esc {
+  padding: 4px;
+  border: 0;
+  background: none;
+  color: var(--bemki-ink-muted);
+  font: inherit;
+  font-size: 12px;
+  line-height: 16px;
+  cursor: pointer;
+}
+.bar:has(+ [role='listbox']:not(:empty)) {
+  margin-bottom: 4px;
+  box-shadow: 0 1px 0 var(--bemki-line);
+}
+.hit {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.hit + .hit {
+  margin-top: 4px;
+}
+.hit svg {
+  flex-shrink: 0;
+  color: var(--bemki-ink-muted);
+}
+.hit[aria-selected='true'] {
+  background: var(--bemki-accent-soft);
+}
+.text {
+  min-width: 0;
+}
+.title,
+.info {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.title {
+  font-size: 16px;
+  line-height: 24px;
+}
+.info,
+.none {
+  color: var(--bemki-ink-muted);
+  font-size: 14px;
+  line-height: 20px;
+}
+.none {
+  margin: 0;
+  padding: 12px;
+}

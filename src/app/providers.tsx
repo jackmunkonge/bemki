@@ -25,7 +25,7 @@ export function Providers({
   const theme = useMemo(() => bemkiTheme(mode), [mode]);
   return (
     <MantineProvider theme={theme} forceColorScheme="light" cssVariablesResolver={cssVariablesResolver}>
-      <Notifications position="bottom-center" />
+      <Notifications position="bottom-right" containerWidth={360} transitionDuration={200} />
       <TimeZoneCookie />
       <DatesProvider settings={{ locale: locale === 'pt-BR' ? 'pt-br' : 'en', firstDayOfWeek: 1 }}>
         <I18nProvider locale={locale} messages={messages}>
