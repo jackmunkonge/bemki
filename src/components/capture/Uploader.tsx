@@ -1,13 +1,14 @@
 'use client';
-import { Group, Progress, Stack, Text } from '@mantine/core';
+import { Progress, Stack, Text } from '@mantine/core';
 import { DatePickerInput } from '@mantine/dates';
 import { Dropzone } from '@mantine/dropzone';
-import { notifications } from '@mantine/notifications';
-import { Calendar, ImagePlus } from 'lucide-react';
+import { ChevronDown, Images } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { confirmScreenshotUploads, requestScreenshotUpload } from '@/app/actions/capture';
 import { useI18n } from '@/lib/i18n/client';
+import { toast } from '@/components/toast';
+import classes from './capture.module.css';
 
 const MAX = 15 * 1024 * 1024;
 const ACCEPT = ['image/png', 'image/jpeg', 'image/webp'];
@@ -30,46 +31,48 @@ export function Uploader({ defaultDate }: { defaultDate: string }) {
         if (!r.ok) throw new Error(String(r.status));
         uploaded.push({ key, filename: file.name, contentType: file.type });
       } catch {
-        notifications.show({ message: `${file.name}: ${t('common.somethingWrong')}`, color: 'red' });
+        toast(`${file.name}: ${t('common.somethingWrong')}`);
       }
       setProgress((p) => (p ? { ...p, done: p.done + 1 } : p));
     }
-    if (uploaded.length) {
-      const { added } = await confirmScreenshotUploads({ date, files: uploaded });
-      notifications.show({ message: t('capture.uploaded', { count: added }) });
+    try {
+      if (uploaded.length) {
+        const { added } = await confirmScreenshotUploads({ date, files: uploaded });
+        toast(t('capture.uploaded', { count: added }));
+      }
+    } catch {
+      toast(t('common.somethingWrong'));
     }
     setProgress(null);
     router.refresh();
   };
 
   return (
-    <Stack gap={16}>
-      <DatePickerInput label={t('capture.lessonDate')} value={date} onChange={setDate} valueFormat="ddd D MMM YYYY" leftSection={<Calendar size={16} strokeWidth={1.5} />} maw={260} />
+    <Stack gap={20}>
+      <DatePickerInput label={t('capture.lessonDate')} value={date} onChange={setDate} valueFormat="ddd D MMM" rightSection={<ChevronDown size={16} strokeWidth={1.5} />} rightSectionPointerEvents="none" />
       <Dropzone
         onDrop={upload}
-        onReject={(rejections) => rejections.forEach((r) => notifications.show({ message: t('capture.tooBig', { name: r.file.name }), color: 'red' }))}
+        onReject={(rejections) => rejections.forEach((r) => toast(t('capture.tooBig', { name: r.file.name })))}
         maxSize={MAX}
         accept={ACCEPT}
         disabled={!!progress || !date}
-        radius="md"
-        styles={{ root: { borderColor: 'var(--bemki-line)', background: 'var(--bemki-paper)' } }}
+        className={classes.drop}
       >
-        <Group justify="center" gap={16} mih={120} style={{ pointerEvents: 'none' }}>
-          <ImagePlus size={24} strokeWidth={1.5} color="var(--bemki-ink-muted)" />
-          <div>
-            <Text>{t('capture.dropzone')}</Text>
-            <Text fz="sm" c="dimmed">
-              {t('capture.dropzoneHint')}
-            </Text>
-          </div>
-        </Group>
+        <Images size={20} strokeWidth={1.5} color="var(--bemki-ink-muted)" />
+        <Text fw={600} lh="24px" mt={8}>
+          <span className={classes.withMouse}>{t('capture.dropzone')}</span>
+          <span className={classes.withTouch}>{t('capture.dropzonePhone')}</span>
+        </Text>
+        <Text fz="sm" lh="20px" c="dimmed" mt={4}>
+          {t('capture.dropzoneHint')}
+        </Text>
       </Dropzone>
       {progress && (
-        <Stack gap={4}>
-          <Text fz="sm" c="dimmed">
+        <Stack gap={8} role="status">
+          <Text fz="sm" lh="20px" c="dimmed" className="tabular">
             {t('capture.uploading', { done: progress.done, total: progress.total })}
           </Text>
-          <Progress value={(progress.done / progress.total) * 100} color="bemki" size="sm" />
+          <Progress value={(progress.done / progress.total) * 100} color="bemki" size="sm" radius="xl" aria-hidden />
         </Stack>
       )}
     </Stack>
