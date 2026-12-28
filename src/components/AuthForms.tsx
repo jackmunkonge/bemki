@@ -15,6 +15,7 @@ const ERRORS: Record<string, { field: Field; message: MessageKey }> = {
   badToken: { field: 'token', message: 'auth.setupBadToken' },
   alreadySetUp: { field: 'token', message: 'auth.setupDone' },
   emailTaken: { field: 'email', message: 'auth.emailTaken' },
+  wrongPassword: { field: 'password', message: 'auth.wrongPassword' },
   inviteInvalid: { field: 'password', message: 'auth.inviteInvalid' },
   resetInvalid: { field: 'password', message: 'auth.resetInvalid' },
   invalid: { field: 'password', message: 'auth.passwordHint' },

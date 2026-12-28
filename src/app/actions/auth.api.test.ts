@@ -4,6 +4,8 @@ import { POST } from '@/app/api/auth/[...all]/route';
 import { db, schema } from '@/db';
 import { createResetLink, ensureOpenInvite, openInvite } from '@/lib/services/accounts';
 import { makeWorld, PASSWORD, raceOnRow, signInAs } from '@/test/fixtures';
+import { resetRequest } from '@/test/request';
+import { removeTeacher } from './admin';
 import { resetPasswordWithLink, setupFirstAccount, signUpWithInvite } from './auth';
 
 const canSignIn = async (email: string, password: string) =>
@@ -70,8 +72,39 @@ describe('signUpWithInvite', () => {
     expect(await users()).toHaveLength(4);
   });
 
-  it('keeps the invite usable when the email is taken or the password is too short', async () => {
-    expect(await signUpWithInvite({ token, email: w.teacher.email, password: PASSWORD })).toEqual({ error: 'emailTaken' });
+  it('gives a removed teacher their old account back, with the password they choose now', async () => {
+    await signInAs(w.teacher); // an old session, which must end
+    await signInAs(w.student);
+    await removeTeacher(w.pt.id);
+    resetRequest();
+    const invite = (await openInvite(w.pt.id))!;
+    await expect(signUpWithInvite({ token: invite.token, email: w.teacher.email, password: 'a-new-password' })).rejects.toMatchObject({ url: '/' });
+    expect(await db.select().from(schema.session).where(eq(schema.session.userId, w.teacher.id))).toHaveLength(1);
+    expect(await canSignIn(w.teacher.email, PASSWORD)).toBe(false);
+    expect(await canSignIn(w.teacher.email, 'a-new-password')).toBe(true);
+    expect((await users()).find((u) => u.id === w.teacher.id)).toMatchObject({ name: 'Camila Rocha', role: 'teacher' });
+    expect(await db.select().from(schema.courseMembership).where(eq(schema.courseMembership.userId, w.teacher.id))).toMatchObject([{ courseId: w.pt.id, role: 'teacher' }]);
+    expect(await users()).toHaveLength(3);
+    expect(await openInvite(w.pt.id)).toBeNull();
+  });
+
+  it('sends an existing teacher who never finished onboarding back to it', async () => {
+    await db.update(schema.user).set({ onboardingCompleted: false }).where(eq(schema.user.id, w.outsider.id));
+    await expect(signUpWithInvite({ token, email: w.outsider.email, password: PASSWORD })).rejects.toMatchObject({ url: '/onboarding' });
+  });
+
+  it('adds a second course to a teacher who still has one, if they know their password', async () => {
+    await expect(signUpWithInvite({ token, email: w.teacher.email, password: PASSWORD })).rejects.toMatchObject({ url: '/' });
+    expect(await db.select().from(schema.courseMembership).where(eq(schema.courseMembership.userId, w.teacher.id))).toHaveLength(2);
+  });
+
+  it('keeps the invite usable after a wrong password for an account in use, a student email or a short password', async () => {
+    expect(await signUpWithInvite({ token, email: w.teacher.email, password: 'not-the-password' })).toEqual({ error: 'wrongPassword' });
+    expect(await canSignIn(w.teacher.email, PASSWORD)).toBe(true);
+    await db.delete(schema.session);
+    expect(await signUpWithInvite({ token, email: w.student.email, password: PASSWORD })).toEqual({ error: 'emailTaken' });
+    expect(await db.select().from(schema.session)).toHaveLength(0);
+    expect(await db.select().from(schema.courseMembership).where(eq(schema.courseMembership.courseId, w.bemba.id))).toHaveLength(1);
     expect(await signUpWithInvite({ token, email: 'new@example.com', password: 'short' })).toEqual({ error: 'invalid' });
     expect((await openInvite(w.bemba.id))?.token).toBe(token);
   });
