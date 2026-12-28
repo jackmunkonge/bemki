@@ -1,6 +1,6 @@
 // The main things people do in Bemki, end to end against the seeded data.
 import { expect, test } from '@playwright/test';
-import { CAMILA, expectPageOk, signIn, THEO } from './helpers';
+import { CAMILA, expectPageOk, PASSWORD, signIn, THEO } from './helpers';
 
 test('student approves a suggested card', async ({ page }) => {
   await signIn(page, THEO);
@@ -95,4 +95,28 @@ test('admin turns admin features off and back on', async ({ page }) => {
   await page.goto('/settings');
   await features.press('Space');
   await expect(page.getByText('Courses and invites')).toBeVisible();
+});
+
+test('a removed teacher rejoins with their old email', async ({ page, browser }) => {
+  await signIn(page, THEO);
+  await page.goto('/settings');
+  const links = page.getByText(/\/invite\/\w+/).or(page.locator('input[value*="/invite/"]'));
+  await expect(links).toHaveCount(1); // Chibemba has no teacher
+  page.on('dialog', (d) => d.accept());
+  await page.getByRole('button', { name: 'Remove', exact: true }).click();
+  await expect(links).toHaveCount(2);
+  // Portuguese comes first.
+  const url = await links.first().evaluate((el) => (el as HTMLInputElement).value ?? el.textContent);
+
+  const teacher = await (await browser.newContext({ locale: 'en-GB' })).newPage();
+  await teacher.goto(url!);
+  await teacher.getByRole('textbox', { name: 'Email' }).fill(CAMILA);
+  // The seeded password, so later tests can still sign in.
+  await teacher.getByRole('textbox', { name: 'Password' }).fill(PASSWORD);
+  await teacher.getByRole('button', { name: 'Continue' }).click();
+  // Straight in, past onboarding, with their lessons still there.
+  await expect(teacher).toHaveURL(/:\d+\/$/);
+  await teacher.goto('/lessons');
+  await expect(teacher.locator('main a[href^="/lessons/"]').first()).toBeVisible();
+  await teacher.context().close();
 });
