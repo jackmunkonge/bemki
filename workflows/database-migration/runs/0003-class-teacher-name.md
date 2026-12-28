@@ -18,7 +18,7 @@ Not yet. It has only run on local databases.
 - [x] The screens that use the changed tables load (local, `npm run e2e`)
 - [x] Existing data still looks right on `dev`
 - [x] `npm run db:check` and `npm run check:migrations` pass
-- [ ] The `migrations` CI job passes on the PR
+- [x] The `migrations` CI job passes on the PR
 
 ## Applied
 
